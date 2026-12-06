@@ -53,7 +53,7 @@ function ExistingReport({ start, end }: { start: string; end: string }) {
   const verdict = reportVerdict(report.summary);
   return (
     <Link
-      href={`/bolt-reconciliations/${report.id}`}
+      href={`/configurations/bolt-reconciliations/${report.id}`}
       className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3.5 transition hover:border-brand/50 hover:bg-subtle/60"
     >
       <span className="min-w-0">

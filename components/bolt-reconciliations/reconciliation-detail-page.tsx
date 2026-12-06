@@ -48,7 +48,7 @@ const PAGE_SIZE = 25;
 const ATTENTION: EntryStatus[] = ["SHORT", "UNMATCHED"];
 const ROW_GRID = "lg:grid-cols-[minmax(0,1.8fr)_8rem_repeat(3,minmax(6.5rem,0.8fr))_minmax(0,1fr)]";
 
-const BACK = { backHref: "/bolt-reconciliations", backLabel: "Bolt reconciliation" } as const;
+const BACK = { backHref: "/configurations/bolt-reconciliations", backLabel: "Bolt reconciliation" } as const;
 
 function parseStatuses(value: string): EntryStatus[] {
   return value.split(",").filter((item): item is EntryStatus => (ENTRY_STATUSES as string[]).includes(item));
@@ -203,7 +203,7 @@ export function BoltReconciliationDetailPage({ id }: { id: string }) {
   const gone = () => {
     queryClient.removeQueries({ queryKey: queryKeys.boltReconciliations.detail(id) });
     queryClient.invalidateQueries({ queryKey: queryKeys.boltReconciliations.all });
-    router.replace("/bolt-reconciliations");
+    router.replace("/configurations/bolt-reconciliations");
   };
 
   const rerun = useMutation({
@@ -286,7 +286,7 @@ export function BoltReconciliationDetailPage({ id }: { id: string }) {
         <ConfigPageHeader icon="fileCheck" title="Bolt report" {...BACK} />
         <div className="rounded-2xl border border-border bg-surface shadow-card">
           {missing ? (
-            <EmptyState icon="fileCheck" title="This report no longer exists" action={<Button onClick={() => router.replace("/bolt-reconciliations")}>Back to reports</Button>}>
+            <EmptyState icon="fileCheck" title="This report no longer exists" action={<Button onClick={() => router.replace("/configurations/bolt-reconciliations")}>Back to reports</Button>}>
               It may have been deleted or replaced by a newer upload for the same day.
             </EmptyState>
           ) : (
