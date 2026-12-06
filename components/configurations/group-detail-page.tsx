@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AccessDenied } from "@/components/dashboard/access-denied";
+import { AddEmailDialog } from "@/components/configurations/add-email-dialog";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon, IconButton, SearchInput } from "@/components/dashboard/screen-kit";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -18,11 +19,15 @@ import {
   addGroupMember,
   deleteGroup,
   isAccountsTeam,
+  isBoltVarianceGroup,
   isDailyReportGroup,
+  isReportGroup,
   isStaffOnlyGroup,
+  removeGroupEmail,
   removeGroupMember,
   searchUsers,
   type Group,
+  type GroupExternalEmail,
   type GroupMember,
 } from "@/lib/api/checklists-groups";
 import { formatDate, fullName } from "@/lib/format";
@@ -148,8 +153,8 @@ export function AddMembersDialog({
 
       {staffOnly && (
         <Alert tone="info">
-          {isDailyReportGroup(group.name)
-            ? "Only staff can receive the daily payment report, because it lists every driver's payments."
+          {isReportGroup(group.name)
+            ? "Only staff can receive this report, because it lists every driver's payments. Add anyone else by email address instead."
             : "Only staff can join the Accounts Team, because members receive alerts about every driver's payments."}
         </Alert>
       )}
@@ -226,6 +231,8 @@ export function GroupDetailPage({ id }: { id: string }) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<GroupMember | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [addingEmail, setAddingEmail] = useState(false);
+  const [removingEmail, setRemovingEmail] = useState<GroupExternalEmail | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [typedName, setTypedName] = useState("");
@@ -259,6 +266,20 @@ export function GroupDetailPage({ id }: { id: string }) {
         return;
       }
       setRemoveError(error instanceof ApiError ? error.message : "Couldn't remove this person.");
+    },
+  });
+
+  const removeEmail = useMutation({
+    mutationFn: (item: GroupExternalEmail) => removeGroupEmail(id, item.id),
+    onSuccess: (_, item) => {
+      queryClient.setQueryData<Group>(queryKeys.groups.detail(id), (current) =>
+        current ? { ...current, external_emails: (current.external_emails ?? []).filter((e) => e.id !== item.id) } : current,
+      );
+      queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dailyReport });
+      queryClient.invalidateQueries({ queryKey: queryKeys.boltVariance.emailSettings });
+      setRemovingEmail(null);
+      toast.success(`${item.email} removed.`);
     },
   });
 
@@ -314,6 +335,7 @@ export function GroupDetailPage({ id }: { id: string }) {
   }
 
   const members = group.members ?? [];
+  const externalEmails = group.external_emails ?? [];
   const special = isAccountsTeam(group.name);
   const needle = filter.trim().toLowerCase();
   const visible = needle
@@ -349,6 +371,17 @@ export function GroupDetailPage({ id }: { id: string }) {
           <Alert tone="info">
             <strong className="font-semibold">Receives the daily payment report.</strong> Everyone here is emailed an Excel file of every DVA payment at 2:00 AM.{" "}
             <Link href="/configurations/daily-report" className="font-medium text-brand underline-offset-2 hover:underline">
+              Open the report settings
+            </Link>
+          </Alert>
+        </div>
+      )}
+
+      {isBoltVarianceGroup(group.name) && (
+        <div className="mb-5">
+          <Alert tone="info">
+            <strong className="font-semibold">Receives the Bolt variance report.</strong> Everyone here is emailed each driver&apos;s Bolt cash vs DVA payments at 5:00 AM.{" "}
+            <Link href="/configurations/bolt-variance-report" className="font-medium text-brand underline-offset-2 hover:underline">
               Open the report settings
             </Link>
           </Alert>
@@ -422,6 +455,70 @@ export function GroupDetailPage({ id }: { id: string }) {
           </>
         )}
       </section>
+
+      {isReportGroup(group.name) && (
+        <section className="mt-5 overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
+          <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-semibold">
+                Other email addresses <span className="font-normal text-muted tabular-nums">({externalEmails.length})</span>
+              </h2>
+              <p className="text-xs text-muted">People outside the app who also get this report</p>
+            </div>
+            <Button variant="secondary" onClick={() => setAddingEmail(true)}>
+              <Icon name="mail" className="size-4" />
+              Add email
+            </Button>
+          </div>
+          {externalEmails.length === 0 ? (
+            <EmptyState icon="mail" title="No outside addresses">Add a finance or HR inbox, or anyone without an app account.</EmptyState>
+          ) : (
+            <ul className="divide-y divide-border">
+              {externalEmails.map((item) => (
+                <li key={item.id} className="flex items-center gap-3 px-4 py-3.5 sm:px-6">
+                  <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+                    <Icon name="mail" className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{item.email}</p>
+                    <p className="truncate text-xs text-muted">{item.name ?? `Added ${formatDate(item.created_at)}`}</p>
+                  </div>
+                  <IconButton label={`Remove ${item.email}`} icon="trash" tone="danger" onClick={() => { removeEmail.reset(); setRemovingEmail(item); }} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <Modal open={addingEmail} onClose={() => setAddingEmail(false)} title="Add an email address">
+        {addingEmail && (
+          <AddEmailDialog
+            groupId={group.id}
+            existing={[...externalEmails.map((item) => item.email), ...members.map((m) => m.email ?? "").filter(Boolean)]}
+            onClose={() => setAddingEmail(false)}
+            onAdded={() => {
+              queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+              queryClient.invalidateQueries({ queryKey: queryKeys.dailyReport });
+              queryClient.invalidateQueries({ queryKey: queryKeys.boltVariance.emailSettings });
+            }}
+          />
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={removingEmail !== null}
+        onClose={() => setRemovingEmail(null)}
+        onConfirm={() => removingEmail && removeEmail.mutate(removingEmail)}
+        title="Remove this address?"
+        confirmLabel="Remove"
+        loading={removeEmail.isPending}
+        error={removeEmail.error ? (removeEmail.error instanceof ApiError ? removeEmail.error.message : "Couldn't remove this address.") : null}
+      >
+        <p>
+          <strong className="font-semibold text-foreground [overflow-wrap:anywhere]">{removingEmail?.email}</strong> will stop getting this report.
+        </p>
+      </ConfirmDialog>
 
       <Modal open={adding} onClose={() => setAdding(false)} title={`Add members to ${group.name}`} size="lg">
         {adding && <AddMembersDialog group={group} isAdmin={isAdmin} onClose={() => setAdding(false)} />}

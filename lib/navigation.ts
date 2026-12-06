@@ -55,6 +55,12 @@ export const NAVIGATION: NavSection[] = [
         roles: ["ADMIN", "ACCOUNT_OFFICER", "RELATIONSHIP_OFFICER"],
       },
       {
+        label: "Bolt vs DVA",
+        href: "/bolt-variance",
+        icon: "reconciliation",
+        roles: ["ADMIN", "ACCOUNT_OFFICER", "RELATIONSHIP_OFFICER"],
+      },
+      {
         label: "Charge sessions",
         href: "/charge-sessions",
         icon: "chargeSessions",

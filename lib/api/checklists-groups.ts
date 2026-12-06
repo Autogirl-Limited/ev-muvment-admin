@@ -72,8 +72,24 @@ export const isAccountsTeam = (name: string) => name.trim().toUpperCase() === AC
 export const DAILY_REPORT_GROUP_NAME = "DVA DAILY REPORT";
 export const isDailyReportGroup = (name: string) => name.trim().toUpperCase() === DAILY_REPORT_GROUP_NAME;
 
+/** Emailed each morning at 5 AM: Bolt cash vs DVA payments, per driver. */
+export const BOLT_VARIANCE_GROUP_NAME = "BOLT VARIANCE REPORT";
+export const isBoltVarianceGroup = (name: string) => name.trim().toUpperCase() === BOLT_VARIANCE_GROUP_NAME;
+
+/** Groups that receive a report email, and so can include outside email addresses too. */
+export const isReportGroup = (name: string) => isDailyReportGroup(name) || isBoltVarianceGroup(name);
+
 /** Groups whose members see every driver's payments, so drivers can't join them. */
-export const isStaffOnlyGroup = (name: string) => isAccountsTeam(name) || isDailyReportGroup(name);
+export const isStaffOnlyGroup = (name: string) => isAccountsTeam(name) || isReportGroup(name);
+
+/** An email address on a group that doesn't belong to an app user (e.g. finance@...). */
+export interface GroupExternalEmail {
+  id: string;
+  email: string;
+  name: string | null;
+  added_by: string | null;
+  created_at: string;
+}
 
 export interface GroupMember {
   id: string;
@@ -95,6 +111,8 @@ export interface Group {
   member_count: number;
   /** Only populated by `GET /groups/{id}`. */
   members: GroupMember[] | null;
+  /** Outside email addresses. Only populated by `GET /groups/{id}`. */
+  external_emails?: GroupExternalEmail[] | null;
 }
 
 export function listGroups(params: ListCatalogueParams, signal?: AbortSignal) {
@@ -123,6 +141,18 @@ export function addGroupMember(groupId: string, userId: string) {
 
 export function removeGroupMember(groupId: string, userId: string) {
   return apiFetch<null>(`/groups/${groupId}/members/${userId}`, { method: "DELETE" });
+}
+
+export function addGroupEmail(groupId: string, input: { email: string; name?: string }) {
+  const name = input.name?.trim();
+  return apiFetch<GroupExternalEmail>(`/groups/${groupId}/emails`, {
+    method: "POST",
+    body: { email: input.email.trim(), ...(name ? { name } : {}) },
+  });
+}
+
+export function removeGroupEmail(groupId: string, emailId: string) {
+  return apiFetch<null>(`/groups/${groupId}/emails/${emailId}`, { method: "DELETE" });
 }
 
 /** A user as returned by the admin-only `GET /users` search. */

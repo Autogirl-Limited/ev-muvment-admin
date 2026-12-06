@@ -1,6 +1,6 @@
 import { apiFetch } from "@/lib/api/browser";
 import { toQuery } from "@/lib/api/configuration";
-import type { GroupMember } from "@/lib/api/checklists-groups";
+import type { GroupExternalEmail, GroupMember } from "@/lib/api/checklists-groups";
 
 export type ReportTrigger = "SCHEDULED" | "MANUAL" | "PREVIEW";
 export type ReportRunStatus = "SENDING" | "SENT" | "PARTIAL" | "FAILED" | "SKIPPED";
@@ -39,6 +39,8 @@ export interface DailyReportOverview {
     latest_report_day: string;
   };
   recipients: ReportRecipient[];
+  /** Outside addresses that also get the email. */
+  external_emails: GroupExternalEmail[];
   recent_runs: ReportRun[];
 }
 

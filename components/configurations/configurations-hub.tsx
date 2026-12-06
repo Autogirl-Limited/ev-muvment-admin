@@ -8,6 +8,7 @@ import { AccessDenied } from "@/components/dashboard/access-denied";
 import { Badge } from "@/components/ui/badge";
 import { Icon, type IconName } from "@/components/dashboard/screen-kit";
 import { listReconciliations } from "@/lib/api/bolt-reconciliations";
+import { getVarianceEmailSettings } from "@/lib/api/bolt-variance";
 import { getDailyReport } from "@/lib/api/daily-report";
 import { naira } from "@/lib/format";
 import { authMethodSettingsQuery } from "@/lib/query/auth-settings";
@@ -113,6 +114,12 @@ export function ConfigurationsHub() {
     ...CACHE.list,
   });
   const dailyReport = useQuery({ queryKey: queryKeys.dailyReport, queryFn: ({ signal }) => getDailyReport(signal), enabled: isStaff, ...CACHE.settings });
+  const boltReport = useQuery({
+    queryKey: queryKeys.boltVariance.emailSettings,
+    queryFn: ({ signal }) => getVarianceEmailSettings(signal),
+    enabled: isStaff,
+    ...CACHE.settings,
+  });
 
   // Data only admins can read is warmed when a card is hovered or focused.
   const queryClient = useQueryClient();
@@ -176,7 +183,29 @@ export function ConfigurationsHub() {
           icon="mail"
           title="Daily payment report"
           description="Every day at 2:00 AM, an Excel and CSV of the previous 24 hours of DVA payments is emailed to the people you choose."
-          stats={[{ label: "Recipients", value: dailyReport.data ? String(dailyReport.data.recipients.length) : undefined }]}
+          stats={[
+            {
+              label: "Recipients",
+              value: dailyReport.data ? String(dailyReport.data.recipients.length + (dailyReport.data.external_emails?.length ?? 0)) : undefined,
+            },
+          ]}
+        />
+        <ConfigCard
+          href="/configurations/bolt-variance-report"
+          icon="fileCheck"
+          title="Bolt variance report"
+          description="Every day at 5:00 AM, each driver's cash collected on Bolt the day before is compared with their DVA payments and emailed to the people you choose."
+          stats={[
+            {
+              label: "Recipients",
+              value: boltReport.isError
+                ? "Unavailable"
+                : boltReport.data
+                  ? String(boltReport.data.recipients.length + boltReport.data.external_emails.length)
+                  : undefined,
+            },
+            { label: "Bolt", value: boltReport.data ? (boltReport.data.bolt_configured ? "Connected" : "Not connected") : undefined },
+          ]}
         />
         <ConfigCard
           onWarm={warmEnergyHistory}
