@@ -24,6 +24,9 @@
   --success: #067647;
   --success-soft: #ecfdf3;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px -8px rgb(0 0 0 / 0.12);
+  /* Scrollbars: a soft brand-tinted grey that turns brand green when grabbed. */
+  --scrollbar-thumb: color-mix(in srgb, var(--brand) 22%, #c4c4cc);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--brand) 70%, #c4c4cc);
 }
 
 :root[data-theme="dark"] {
@@ -43,6 +46,8 @@
   --success: #47cd89;
   --success-soft: #0f2a1b;
   --shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  --scrollbar-thumb: color-mix(in srgb, var(--brand) 22%, #3a3a42);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--brand) 75%, #3a3a42);
 }
 
 @theme inline {
@@ -99,6 +104,43 @@ body {
 
 dialog::backdrop {
   animation: fade-in 160ms ease-out;
+}
+
+/*
+ * Thin scrollbars everywhere, themed for light and dark.
+ * Chrome, Edge and Safari use the ::-webkit-scrollbar rules (6px). Setting
+ * scrollbar-width/color there would switch those rules off, so the standard
+ * properties are only applied where ::-webkit-scrollbar isn't supported (Firefox).
+ */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
 }
 
 .no-scrollbar {
