@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { PAGE_SIZE as RECONCILIATION_PAGE_SIZE } from "@/components/bolt-reconciliations/reconciliations-page";
 import { AccessDenied } from "@/components/dashboard/access-denied";
 import { Badge } from "@/components/ui/badge";
 import { Icon, type IconName } from "@/components/dashboard/screen-kit";
-import { listReconciliations } from "@/lib/api/bolt-reconciliations";
 import { getVarianceEmailSettings } from "@/lib/api/bolt-variance";
 import { getDailyReport } from "@/lib/api/daily-report";
 import { naira } from "@/lib/format";
@@ -103,16 +101,6 @@ export function ConfigurationsHub() {
   const states = useQuery({ ...configQueries.states(first), enabled: isStaff });
   const fleet = useFleetBalance(isAdmin);
   const twoFactor = useQuery({ ...authMethodSettingsQuery(), enabled: isAdmin });
-  // Reconciliations are an accounts job; relationship officers get a 403 from the API.
-  const canReconcile = isAdmin || user.user_type === "ACCOUNT_OFFICER";
-  // Same filters as the list screen's first page, so this doubles as its prefetch.
-  const reconciliationFilters = { page: 1, page_size: RECONCILIATION_PAGE_SIZE, dateFrom: undefined, dateTo: undefined };
-  const reconciliations = useQuery({
-    queryKey: queryKeys.boltReconciliations.list(reconciliationFilters),
-    queryFn: ({ signal }) => listReconciliations(reconciliationFilters, signal),
-    enabled: canReconcile,
-    ...CACHE.list,
-  });
   const dailyReport = useQuery({ queryKey: queryKeys.dailyReport, queryFn: ({ signal }) => getDailyReport(signal), enabled: isStaff, ...CACHE.settings });
   const boltReport = useQuery({
     queryKey: queryKeys.boltVariance.emailSettings,
@@ -168,16 +156,6 @@ export function ConfigurationsHub() {
           description="Named lists of people, including the Accounts Team that receives live payment alerts. Create groups and manage who is in them."
           stats={[{ label: "Groups", value: total(groups.data) }]}
         />
-        {canReconcile && (
-          <ConfigCard
-            href="/configurations/bolt-reconciliations"
-            icon="fileCheck"
-            title="Bolt reconciliation"
-            description="Check the cash each driver collected on Bolt against what actually landed in their bank account, one report per day."
-            badge={isAdmin ? undefined : "View only"}
-            stats={[{ label: "Reports", value: reconciliations.isError ? "Unavailable" : total(reconciliations.data) }]}
-          />
-        )}
         <ConfigCard
           href="/configurations/daily-report"
           icon="mail"
