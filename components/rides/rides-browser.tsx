@@ -33,6 +33,36 @@ import {
   when,
 } from "./ride-parts";
 
+/** "cash_discount" → "Cash discount", "fees.commission" → "Fees · commission". */
+function priceLabel(key: string) {
+  const text = key.replaceAll(".", " · ").replaceAll("_", " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Everything Bolt sent in this ride's price block, so a fare can be matched to Bolt's reports. */
+function PriceBreakdown({ values }: { values?: Record<string, number | string> }) {
+  const entries = Object.entries(values ?? {});
+  if (entries.length === 0) return null;
+  return (
+    <details className="group rounded-xl border border-border">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        Price breakdown from Bolt
+        <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-muted transition group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </summary>
+      <dl className="grid grid-cols-1 gap-x-4 gap-y-2 border-t border-border px-4 py-3 text-sm sm:grid-cols-2">
+        {entries.map(([key, value]) => (
+          <div key={key} className="flex min-w-0 items-baseline justify-between gap-3">
+            <dt className="min-w-0 text-muted [overflow-wrap:anywhere]">{priceLabel(key)}</dt>
+            <dd className="shrink-0 font-medium tabular-nums">{typeof value === "number" ? naira(value) : value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
 const PAGE_SIZE = 25;
 
 const SORTS: Array<{ value: RideSort; label: string }> = [
@@ -256,6 +286,8 @@ export function RideDialog({ ride, range, showDriver }: { ride: Ride; range: { d
           {ride.review_reason && <p className="text-muted">Price note: {ride.review_reason}</p>}
         </div>
       )}
+
+      <PriceBreakdown values={ride.price_breakdown} />
 
       {times.length > 0 && (
         <section>

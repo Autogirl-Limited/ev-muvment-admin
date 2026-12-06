@@ -78,6 +78,8 @@ export interface Ride {
   vehicle_model: string | null;
   cancel_reason: string | null;
   review_reason: string | null;
+  /** Every field of Bolt's price block for this ride, as Bolt sent it (nested fields as `a.b`). */
+  price_breakdown?: Record<string, number | string>;
   driver: RideDriver;
   dva_check: DvaCheck | null;
 }
