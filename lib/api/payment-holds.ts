@@ -6,7 +6,8 @@ import type { Paginated } from "@/lib/api/staff";
  * Payment holds. After the 05:00 Bolt vs DVA variance report, every driver who
  * paid into their DVA less than the cash they collected on Bolt can't start
  * their pick-up checklist (so can't start a shift) until an admin authorises
- * them. Every staff role can view; only admins can authorise or re-check.
+ * them - or they pay the balance into their DVA, which unlocks them
+ * automatically. Every staff role can view; only admins can authorise or re-check.
  */
 
 export interface HoldDay {
