@@ -235,9 +235,12 @@ function VehicleDetails({ vehicle, isAdmin, onClose, onLinkTracker, onUnlinkTrac
   const lng = telemetry?.longitude;
   const online = telemetry?.online ?? "offline";
   const plate = vehicle?.plate_number ?? "";
+  const course = telemetry?.course ?? null;
   const points = useMemo(
-    () => (lat != null && lng != null ? [{ id: "vehicle", latitude: lat, longitude: lng, label: plate, tone: online }] : []),
-    [lat, lng, plate, online],
+    () => (lat != null && lng != null
+      ? [{ id: "vehicle", latitude: lat, longitude: lng, label: plate, tone: online, heading: course, pulse: online === "online" }]
+      : []),
+    [lat, lng, plate, online, course],
   );
   const supports = (type: string) => commands.data?.some((item) => item.type === type) ?? false;
   const close = () => {
