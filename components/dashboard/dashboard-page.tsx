@@ -29,8 +29,8 @@ const SLICE_COLORS: Record<string, string> = {
 };
 
 const SERIES_COLORS: Record<string, string> = {
-  dva_inflow: "#0b7a5a",
-  free_grants: "#2563eb",
+  dva_inflow: "#0566e6",
+  free_grants: "#0d9488",
   paid_topups: "#db2777",
 };
 
@@ -276,7 +276,7 @@ function DonutChart({ title, chart, totalLabel }: { title: string; chart: PieCha
                   cy="60"
                   r={radius}
                   fill="none"
-                  stroke={SLICE_COLORS[slice.key] ?? "#0b7a5a"}
+                  stroke={SLICE_COLORS[slice.key] ?? "#0566e6"}
                   strokeWidth="18"
                   strokeDasharray={`${length} ${circumference - length}`}
                   strokeDashoffset={-offset}
@@ -292,7 +292,7 @@ function DonutChart({ title, chart, totalLabel }: { title: string; chart: PieCha
         <div className="min-w-0 space-y-2">
           {chart.slices.map((slice) => (
             <div key={slice.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 text-sm">
-              <span aria-hidden style={{ backgroundColor: SLICE_COLORS[slice.key] ?? "#0b7a5a" }} className="size-2.5 rounded-full" />
+              <span aria-hidden style={{ backgroundColor: SLICE_COLORS[slice.key] ?? "#0566e6" }} className="size-2.5 rounded-full" />
               <span className="truncate">{slice.label}</span>
               <span className="text-muted">{formatNumber(slice.value)} · {slice.percentage.toFixed(1)}%</span>
             </div>
@@ -342,9 +342,9 @@ function TrendChart({ trend }: { trend: TimeSeries }) {
             const points = series.data.map((value, index) => `${x(index)},${y(value)}`).join(" ");
             return (
               <g key={series.key}>
-                <polyline points={points} fill="none" stroke={SERIES_COLORS[series.key] ?? "#0b7a5a"} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+                <polyline points={points} fill="none" stroke={SERIES_COLORS[series.key] ?? "#0566e6"} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
                 {series.data.map((value, index) => (
-                  <circle key={`${series.key}-${index}`} cx={x(index)} cy={y(value)} r="3.5" fill={SERIES_COLORS[series.key] ?? "#0b7a5a"} />
+                  <circle key={`${series.key}-${index}`} cx={x(index)} cy={y(value)} r="3.5" fill={SERIES_COLORS[series.key] ?? "#0566e6"} />
                 ))}
               </g>
             );

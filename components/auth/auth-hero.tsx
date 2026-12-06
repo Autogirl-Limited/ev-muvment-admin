@@ -9,7 +9,7 @@ import { Logo } from "@/components/brand/logo";
  */
 export function AuthHero() {
   return (
-    <aside className="relative isolate hidden overflow-hidden bg-[#03110d] text-white lg:sticky lg:top-0 lg:block lg:h-dvh">
+    <aside className="relative isolate hidden overflow-hidden bg-[#030a18] text-white lg:sticky lg:top-0 lg:block lg:h-dvh">
       {/* Own absolutely positioned box: next/image "fill" needs a relative/absolute parent, and the aside is sticky. */}
       <div className="absolute inset-0 -z-20">
         <Image

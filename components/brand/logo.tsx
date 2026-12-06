@@ -1,12 +1,14 @@
+import Image from "next/image";
+
+/**
+ * The Muvment mark: white chevrons on the brand blue square (the same artwork
+ * as the customer app icon and our favicon). It keeps its own colours in light
+ * and dark mode, so it always looks like the logo.
+ */
 export function LogoMark({ className = "size-9" }: { className?: string }) {
   return (
-    <span
-      aria-hidden
-      className={`flex shrink-0 items-center justify-center rounded-[28%] bg-brand text-brand-foreground ${className}`}
-    >
-      <svg viewBox="0 0 24 24" className="size-[58%]" fill="currentColor">
-        <path d="M13.2 2.5 5 13.6h5.4L9.3 21.5l9.2-12.1h-5.6z" />
-      </svg>
+    <span aria-hidden className={`relative block shrink-0 overflow-hidden rounded-[28%] shadow-sm shadow-[#0673ff]/25 ${className}`}>
+      <Image src="/brand/logo-192.png" alt="" fill sizes="96px" className="object-cover" priority />
     </span>
   );
 }
