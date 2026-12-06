@@ -91,8 +91,8 @@ function AuthoriseDialog({ drivers, onClose, onDone }: { drivers: DriverHold[]; 
       {drivers.length > 0 && (
         <div className="space-y-4">
           <p className="text-sm text-muted">
-            {single ? "They" : "These drivers"} will be able to start the pick-up checklist straight away, and get a
-            notification telling them so.
+            {single ? "They" : "These drivers"} will be able to start the pick-up checklist straight away, without waiting to pay
+            the balance into their DVA, and get a notification telling them so.
           </p>
 
           <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-xl border border-border">
@@ -191,7 +191,7 @@ function HoldRow({
             </Link>
             {driver.vehicle_plate_number && <span className="font-mono text-xs text-muted">{driver.vehicle_plate_number}</span>}
             {driver.covered ? (
-              <Badge tone="success" dot>Paid · ready to authorise</Badge>
+              <Badge tone="success" dot>Paid · unlocking</Badge>
             ) : (
               <Badge tone="danger" dot>Owes {naira(driver.remaining)}</Badge>
             )}
@@ -210,7 +210,7 @@ function HoldRow({
               <div className={`h-full rounded-full ${driver.covered ? "bg-success" : "bg-brand"}`} style={{ width: `${progress * 100}%` }} />
             </div>
             <p className="text-xs text-muted">
-              Paid {naira(driver.paid_since)} of {naira(driver.owed)} since · on hold {formatRelative(driver.held_since)}
+              Paid {naira(driver.paid_since)} of {naira(driver.owed)} · unlocks by itself at {naira(driver.owed)} · on hold {formatRelative(driver.held_since)}
               {driver.phone && (
                 <>
                   {" · "}
@@ -286,7 +286,7 @@ function ActiveHolds({ isAdmin }: { isAdmin: boolean }) {
 
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Stat label="On hold" value={data ? String(data.total_drivers) : "–"} hint="Can't start their shift" tone={data?.total_drivers ? "danger" : "neutral"} />
-        <Stat label="Paid, waiting for you" value={data ? String(data.covered_drivers) : "–"} hint="Ready to authorise" tone={data?.covered_drivers ? "success" : "neutral"} />
+        <Stat label="Paid in so far" value={data ? naira(data.total_owed - data.total_remaining) : "–"} hint="Towards what they owe" tone="success" />
         <Stat label="Still owed" value={data ? naira(data.total_remaining) : "–"} hint={data ? `of ${naira(data.total_owed)} short` : undefined} />
       </div>
 
@@ -343,7 +343,7 @@ function ActiveHolds({ isAdmin }: { isAdmin: boolean }) {
           >
             {search.committed
               ? "Try another name, phone number or plate."
-              : "Every driver paid in what they collected on Bolt. Drivers who come up short are put on hold automatically after the 5:00 AM Bolt vs DVA report."}
+              : "Every driver has paid in what they collected on Bolt. Drivers who come up short are put on hold after the 5:00 AM Bolt vs DVA report, and unlocked automatically once they pay the balance."}
           </EmptyState>
         )}
       </section>
@@ -429,7 +429,7 @@ function HoldHistory() {
                     {item.authorised_by_name ? (
                       <>Authorised by <span className="font-medium">{item.authorised_by_name}</span></>
                     ) : (
-                      <span className="text-muted">Released automatically</span>
+                      <span className="text-muted">Unlocked automatically</span>
                     )}
                   </p>
                   <p className="text-xs text-muted">
@@ -467,7 +467,7 @@ export function PaymentHoldsPage() {
       <ConfigPageHeader
         icon="lock"
         title="Payment holds"
-        description="Drivers who paid in less than the cash they collected on Bolt can't start their pick-up checklist until you authorise them. Select one driver or many, then authorise."
+        description="Drivers who paid in less than the cash they collected on Bolt can't start their pick-up checklist. Each driver is unlocked automatically the moment their DVA payments cover the balance. You can also authorise one driver or many yourself, e.g. if they paid in cash."
         showBackLink={false}
       />
 
