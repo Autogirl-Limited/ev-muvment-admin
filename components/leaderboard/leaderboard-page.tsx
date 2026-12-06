@@ -7,7 +7,17 @@ import { AccessDenied } from "@/components/dashboard/access-denied";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon, SearchInput } from "@/components/dashboard/screen-kit";
 import { Avatar, DriverLink } from "@/components/people/people-parts";
 import { Button } from "@/components/ui/button";
-import { dateLabel, lagosToday } from "@/components/ui/date-range-picker";
+import {
+  addDays,
+  DateRangePicker,
+  dateLabel,
+  lagosToday,
+  matchPreset,
+  mondayOf,
+  monthEnd,
+  PRESET_LABELS,
+  type DatePreset,
+} from "@/components/ui/date-range-picker";
 import { ApiError } from "@/lib/api/browser";
 import { getLeaderboard, type Leaderboard, type LeaderboardEntry, type LeaderboardMetric } from "@/lib/api/leaderboard";
 import { downloadBlob, toCsv, type Cell } from "@/lib/export/spreadsheet";
@@ -65,29 +75,96 @@ function isMetric(value: string): value is LeaderboardMetric {
   return (METRIC_ORDER as string[]).includes(value);
 }
 
-// ---------------------------------------------------------------- weeks (Monday to Sunday, Lagos)
+// ---------------------------------------------------------------- periods (Lagos dates)
 
-function addDays(dateText: string, days: number) {
-  const [year, month, day] = dateText.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + days, 12)).toISOString().slice(0, 10);
-}
-
-function mondayOf(dateText: string) {
-  const [year, month, day] = dateText.split("-").map(Number);
-  const weekday = new Date(Date.UTC(year, month - 1, day, 12)).getUTCDay(); // 0 = Sunday
-  return addDays(dateText, -((weekday + 6) % 7));
-}
+const PERIOD_PRESETS: DatePreset[] = ["today", "yesterday", "week", "lastWeek", "month", "lastMonth", "year"];
+/** The API compares against the same number of days before, and caps a range at a year. */
+const MAX_RANGE_DAYS = 366;
 
 function isDate(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+}
+
+function spanDays(from: string, to: string) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
 }
 
 function shortDate(dateText: string) {
   return new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${dateText}T00:00:00Z`));
 }
 
-function weekLabel(from: string, to: string) {
-  return from.slice(0, 4) === to.slice(0, 4) ? `${shortDate(from)} – ${dateLabel(to)}` : `${dateLabel(from)} – ${dateLabel(to)}`;
+/** "27 – 29 Nov", "30 Nov – 6 Dec", "28 Dec 2025 – 3 Jan 2026" */
+function shortRange(from: string, to: string) {
+  if (from === to) return shortDate(from);
+  if (from.slice(0, 4) !== to.slice(0, 4)) return `${dateLabel(from)} – ${dateLabel(to)}`;
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8))} – ${shortDate(to)}`;
+  return `${shortDate(from)} – ${shortDate(to)}`;
+}
+
+type PeriodUnit = "day" | "week" | "month" | "year" | "span";
+
+/** What the range looks like, so the arrows can step a whole day, week, month or year. */
+function unitOf(from: string, to: string, today: string): PeriodUnit {
+  if (from === to) return "day";
+  const ongoing = to === today;
+  if (from === mondayOf(from) && (to === addDays(from, 6) || (ongoing && today < addDays(from, 7)))) return "week";
+  if (from.endsWith("-01") && (to === monthEnd(from) || (ongoing && to.slice(0, 7) === from.slice(0, 7)))) return "month";
+  if (from.endsWith("-01-01") && (to === `${from.slice(0, 4)}-12-31` || (ongoing && to.slice(0, 4) === from.slice(0, 4)))) return "year";
+  return "span";
+}
+
+function shiftMonths(dateText: string, months: number) {
+  const [year, month] = dateText.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1 + months, 1, 12)).toISOString().slice(0, 10);
+}
+
+/** The neighbouring period of the same kind; `to` is cut back to today. */
+function stepPeriod(from: string, to: string, direction: 1 | -1, today: string) {
+  let next: { from: string; to: string };
+  switch (unitOf(from, to, today)) {
+    case "day":
+      next = { from: addDays(from, direction), to: addDays(from, direction) };
+      break;
+    case "week":
+      next = { from: addDays(from, 7 * direction), to: addDays(from, 7 * direction + 6) };
+      break;
+    case "month": {
+      const start = shiftMonths(from, direction);
+      next = { from: start, to: monthEnd(start) };
+      break;
+    }
+    case "year": {
+      const year = Number(from.slice(0, 4)) + direction;
+      next = { from: `${year}-01-01`, to: `${year}-12-31` };
+      break;
+    }
+    default: {
+      const length = spanDays(from, to);
+      next = { from: addDays(from, length * direction), to: addDays(to, length * direction) };
+    }
+  }
+  return { from: next.from, to: next.to > today ? today : next.to };
+}
+
+const monthName = new Intl.DateTimeFormat("en-NG", { month: "long", year: "numeric", timeZone: "UTC" });
+const weekdayName = new Intl.DateTimeFormat("en-NG", { weekday: "long", timeZone: "UTC" });
+
+/** "This month", "November 2026", "Week of 23 Nov", "Custom · 10 days"… */
+function periodName(from: string, to: string, today: string) {
+  const preset = matchPreset(from, to, PERIOD_PRESETS, today);
+  if (preset) return PRESET_LABELS[preset];
+  switch (unitOf(from, to, today)) {
+    case "day":
+      return weekdayName.format(new Date(`${from}T00:00:00Z`));
+    case "week":
+      return `Week of ${shortDate(from)}`;
+    case "month":
+      return monthName.format(new Date(`${from}T00:00:00Z`));
+    case "year":
+      return from.slice(0, 4);
+    default:
+      return `Custom · ${spanDays(from, to)} days`;
+  }
 }
 
 // ---------------------------------------------------------------- small parts
@@ -97,15 +174,15 @@ function changePercent(current: number, previous: number) {
   return ((current - previous) / previous) * 100;
 }
 
-function Trend({ current, previous }: { current: number; previous: number }) {
+function Trend({ current, previous, compareTo }: { current: number; previous: number; compareTo: string }) {
   const change = changePercent(current, previous);
-  if (change === null) return <p className="mt-1 text-xs text-muted">No data last week</p>;
+  if (change === null) return <p className="mt-1 truncate text-xs text-muted">Nothing {compareTo}</p>;
   const up = change >= 0;
   return (
     <p className={`mt-1 inline-flex items-center gap-1 text-xs font-medium ${up ? "text-success" : "text-danger"}`}>
       <Icon name={up ? "arrowUp" : "arrowDown"} className="size-3.5" />
       {Math.abs(change).toFixed(change !== 0 && Math.abs(change) < 10 ? 1 : 0)}%
-      <span className="font-normal text-muted">vs previous week</span>
+      <span className="truncate font-normal text-muted">vs {compareTo.replace(/^in /, "")}</span>
     </p>
   );
 }
@@ -158,7 +235,7 @@ function Movement({ entry }: { entry: LeaderboardEntry }) {
   const change = entry.rank_change ?? 0;
   if (change === 0) {
     return (
-      <span title={`Same as last week (#${entry.previous_rank})`} className="text-xs text-muted">
+      <span title={`Same as the period before (#${entry.previous_rank})`} className="text-xs text-muted">
         <span aria-hidden>–</span>
         <span className="sr-only">No change</span>
       </span>
@@ -167,7 +244,7 @@ function Movement({ entry }: { entry: LeaderboardEntry }) {
   const up = change > 0;
   return (
     <span
-      title={`${up ? "Up" : "Down"} ${Math.abs(change)} from #${entry.previous_rank} last week`}
+      title={`${up ? "Up" : "Down"} ${Math.abs(change)} from #${entry.previous_rank} in the period before`}
       className={`inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums ${up ? "text-success" : "text-danger"}`}
     >
       <Icon name={up ? "arrowUp" : "arrowDown"} className="size-3" />
@@ -401,24 +478,28 @@ export function LeaderboardPage() {
   const [search, setSearch] = useState("");
 
   const today = lagosToday();
-  const thisWeek = mondayOf(today);
   const metricParam = url.get("metric");
   const metric: LeaderboardMetric = isMetric(metricParam) ? metricParam : "PAYMENTS";
-  const weekParam = url.get("week");
-  const week = isDate(weekParam) && mondayOf(weekParam) <= thisWeek ? mondayOf(weekParam) : thisWeek;
-  const weekEnd = addDays(week, 6);
-  const dateTo = weekEnd < today ? weekEnd : today;
-  const isThisWeek = week === thisWeek;
+  // The period lives in the URL (?from=&to=) so it survives reloads and can be shared. Default: this week.
+  const fromParam = url.get("from");
+  const toParam = url.get("to");
+  const valid =
+    isDate(fromParam) && isDate(toParam) && fromParam <= toParam && fromParam <= today && spanDays(fromParam, toParam) <= MAX_RANGE_DAYS;
+  const dateFrom = valid ? fromParam : mondayOf(today);
+  const dateTo = valid && toParam < today ? toParam : today;
+  const isCurrent = dateTo === today;
+  const previous = stepPeriod(dateFrom, dateTo, -1, today);
+  const next = stepPeriod(dateFrom, dateTo, 1, today);
 
   const canView = user.user_type !== "DRIVER";
-  const filters = { metric, dateFrom: week, dateTo };
+  const filters = { metric, dateFrom, dateTo };
   const query = useQuery({
     queryKey: queryKeys.leaderboard.board(filters),
     queryFn: ({ signal }) => getLeaderboard(filters, signal),
     enabled: canView,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: true,
-    refetchInterval: isThisWeek ? 60_000 : false,
+    refetchInterval: isCurrent ? 60_000 : false,
     ...CACHE.live,
   });
 
@@ -444,15 +525,21 @@ export function LeaderboardPage() {
   const stale = query.isPlaceholderData;
 
   const setMetric = (next: LeaderboardMetric) => url.set({ metric: next === "PAYMENTS" ? null : next });
-  const goToWeek = (monday: string) => url.set({ week: monday === thisWeek ? null : monday });
+  const isDefault = dateFrom === mondayOf(today) && isCurrent;
+  const goTo = (range: { from: string; to: string }) => {
+    const isThisWeek = range.from === mondayOf(today) && range.to >= today;
+    url.set({ from: isThisWeek ? null : range.from, to: isThisWeek ? null : range.to });
+  };
+  const name = periodName(dateFrom, dateTo, today);
+  const compareTo = board ? `in ${shortRange(board.previous_date_from, board.previous_date_to)}` : "in the period before";
 
   return (
-    <div className="mx-auto w-full max-w-7xl">
+    <div>
       <ConfigPageHeader
         showBackLink={false}
         icon="trophy"
         title="Driver leaderboard"
-        description="Who is bringing in the most each week: ranked by DVA payments, total earned, or earnings per hour on shift."
+        description="Who is bringing in the most over any day, week, month or range: ranked by DVA payments, total earned, or earnings per hour on shift."
         actions={
           <Button variant="secondary" disabled={!board || entries.length === 0} onClick={() => board && exportBoard(board)}>
             <Icon name="download" className="size-4" />
@@ -461,7 +548,7 @@ export function LeaderboardPage() {
         }
       />
 
-      {/* Controls: what to rank on, and which week */}
+      {/* Controls: what to rank on, and over which period */}
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div role="tablist" aria-label="Rank drivers by" className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-subtle/60 p-1 lg:inline-grid lg:w-auto">
           {METRIC_ORDER.map((key) => {
@@ -488,36 +575,39 @@ export function LeaderboardPage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            aria-label="Previous week"
-            onClick={() => goToWeek(addDays(week, -7))}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-muted transition hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand pointer-coarse:size-11"
+            aria-label={`Previous period (${shortRange(previous.from, previous.to)})`}
+            title={shortRange(previous.from, previous.to)}
+            disabled={spanDays(previous.from, previous.to) > MAX_RANGE_DAYS}
+            onClick={() => goTo(previous)}
+            className="inline-flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-muted shadow-card transition hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Icon name="arrowLeft" className="size-4" />
           </button>
+          <DateRangePicker
+            from={dateFrom}
+            to={dateTo}
+            onApply={goTo}
+            align="end"
+            allowAll={false}
+            presets={PERIOD_PRESETS}
+            maxDate={today}
+            maxDays={MAX_RANGE_DAYS}
+            title={name}
+            className="min-w-0 flex-1 lg:w-80 lg:flex-none"
+          />
           <button
             type="button"
-            disabled={isThisWeek}
-            onClick={() => goToWeek(thisWeek)}
-            title={isThisWeek ? undefined : "Back to this week"}
-            className="flex h-10 min-w-0 flex-1 flex-col items-center justify-center rounded-lg border border-border bg-surface px-3 text-center transition enabled:hover:bg-subtle disabled:cursor-default pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-brand lg:w-64 lg:flex-none"
-          >
-            <span className="max-w-full truncate text-sm font-medium tabular-nums">{weekLabel(week, weekEnd)}</span>
-            <span className="max-w-full truncate text-[0.7rem] leading-none text-muted">
-              {isThisWeek ? "This week · so far" : week === addDays(thisWeek, -7) ? "Last week" : "Tap to return to this week"}
-            </span>
-          </button>
-          <button
-            type="button"
-            aria-label="Next week"
-            disabled={isThisWeek}
-            onClick={() => goToWeek(addDays(week, 7))}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-muted transition hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:size-11"
+            aria-label={isCurrent ? "Next period" : `Next period (${shortRange(next.from, next.to)})`}
+            title={isCurrent ? undefined : shortRange(next.from, next.to)}
+            disabled={isCurrent}
+            onClick={() => goTo(next)}
+            className="inline-flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-muted shadow-card transition hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Icon name="arrowRight" className="size-4" />
           </button>
-          {!isThisWeek && (
-            <span className="hidden sm:block">
-              <Button variant="ghost" onClick={() => goToWeek(thisWeek)}>
+          {!isDefault && (
+            <span className="hidden xl:block">
+              <Button variant="ghost" onClick={() => goTo({ from: mondayOf(today), to: today })}>
                 This week
               </Button>
             </span>
@@ -531,13 +621,13 @@ export function LeaderboardPage() {
         </div>
       ) : (
         <div className={`space-y-5 transition-opacity ${stale ? "opacity-60" : ""}`} aria-busy={loading || stale}>
-          {/* Fleet totals for the week */}
+          {/* Fleet totals for the period */}
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <StatCard label="DVA payments" value={count.format(totals?.payment_count ?? 0)} loading={loading}>
-              {totals && <Trend current={totals.payment_count} previous={totals.previous_payment_count} />}
+              {totals && <Trend current={totals.payment_count} previous={totals.previous_payment_count} compareTo={compareTo} />}
             </StatCard>
             <StatCard label="Total earned" value={naira(totals?.total_earned ?? 0)} loading={loading}>
-              {totals && <Trend current={totals.total_earned} previous={totals.previous_total_earned} />}
+              {totals && <Trend current={totals.total_earned} previous={totals.previous_total_earned} compareTo={compareTo} />}
             </StatCard>
             <StatCard
               label="Fleet per hour"
@@ -555,11 +645,11 @@ export function LeaderboardPage() {
             <div className="rounded-2xl border border-border bg-surface shadow-card">
               <EmptyState
                 icon="trophy"
-                title={isThisWeek ? "No activity yet this week" : "No activity this week"}
+                title={isCurrent ? `No activity yet · ${name.toLowerCase()}` : `No activity · ${name}`}
                 action={
-                  <Button variant="secondary" onClick={() => goToWeek(addDays(week, -7))}>
+                  <Button variant="secondary" onClick={() => goTo(previous)}>
                     <Icon name="arrowLeft" className="size-4" />
-                    See the week before
+                    See {shortRange(previous.from, previous.to)}
                   </Button>
                 }
               >
@@ -600,7 +690,7 @@ export function LeaderboardPage() {
                   <RankingSkeleton />
                 ) : visible.length === 0 ? (
                   <EmptyState icon="search" title="No matching drivers">
-                    Nobody on this week&apos;s board matches &ldquo;{search.trim()}&rdquo;.
+                    Nobody on this board matches &ldquo;{search.trim()}&rdquo;.
                   </EmptyState>
                 ) : (
                   <ul className="divide-y divide-border">
@@ -616,7 +706,7 @@ export function LeaderboardPage() {
                 <span>
                   Hours on shift run from the pick-up checklist to the submitted drop-off checklist on the same day, so today&apos;s shift counts once
                   the driver drops off. Earnings per hour only uses money received on those shift days, and needs at least an hour of shifts. Arrows
-                  compare with the driver&apos;s rank the week before.
+                  and percentages compare with the same number of days just before ({board ? shortRange(board.previous_date_from, board.previous_date_to) : "the period before"}).
                 </span>
               </p>
             </>
