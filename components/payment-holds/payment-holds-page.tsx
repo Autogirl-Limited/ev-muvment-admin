@@ -249,12 +249,20 @@ function ActiveHolds({ isAdmin }: { isAdmin: boolean }) {
     mutationFn: () => checkHolds(),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.paymentHolds.all });
+      // Account for every short driver, so the toast adds up to what the list shows.
+      const onHold = result.holds_created + result.holds_updated;
+      const paid = result.already_paid ?? 0;
+      const releasedBefore = result.released_before ?? 0;
       const parts = [
-        `${plural(result.drivers_short, "driver")} short on ${dayLabel(result.day)}`,
-        result.holds_created ? `${result.holds_created} newly on hold` : null,
-        result.holds_cleared ? `${result.holds_cleared} released (no longer short)` : null,
+        onHold ? `${onHold} on hold${result.holds_created && result.holds_updated ? ` (${result.holds_created} new)` : ""}` : null,
+        paid ? `${paid} had already paid and ${paid === 1 ? "was" : "were"} unlocked` : null,
+        releasedBefore ? `${releasedBefore} already released` : null,
       ].filter(Boolean);
-      toast.success(`${parts.join(", ")}.`);
+      const headline = result.drivers_short === 0
+        ? `No drivers short on ${dayLabel(result.day)}`
+        : `${plural(result.drivers_short, "driver")} short on ${dayLabel(result.day)}${parts.length ? `: ${parts.join(", ")}` : ""}`;
+      const cleared = result.holds_cleared ? ` ${plural(result.holds_cleared, "driver")} no longer short ${result.holds_cleared === 1 ? "was" : "were"} released.` : "";
+      toast.success(`${headline}.${cleared}`);
     },
     onError: (err) => toast.error(errorText(err, "Couldn't check the variance.")),
   });
