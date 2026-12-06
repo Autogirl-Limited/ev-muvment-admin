@@ -1,5 +1,6 @@
 import Image from "next/image";
 
+import { OrbitLogo } from "@/components/auth/orbit-logo";
 import { Logo } from "@/components/brand/logo";
 
 /**
@@ -23,6 +24,11 @@ export function AuthHero() {
       </div>
       {/* Scrim keeps the copy readable over any image. */}
       <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-black/85 via-black/20 to-black/40" />
+
+      {/* The logo with a battery orbiting it, above the headline. */}
+      <div className="absolute inset-x-0 top-[41%] flex -translate-y-1/2 justify-center">
+        <OrbitLogo className="w-[min(34vw,52vh,30rem)]" />
+      </div>
 
       <div className="flex h-full flex-col justify-between p-8 xl:p-12 2xl:p-16">
         <Logo className="text-white" />
