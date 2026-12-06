@@ -44,6 +44,10 @@ export const queryKeys = {
     detail: (id: string) => ["dva-transactions", "detail", id] as const,
     stats: (filters: unknown) => ["dva-transactions", "stats", filters] as const,
   },
+  leaderboard: {
+    all: ["leaderboard"] as const,
+    board: (filters: unknown) => ["leaderboard", "board", filters] as const,
+  },
   boltReconciliations: {
     all: ["bolt-reconciliations"] as const,
     list: (filters: unknown) => ["bolt-reconciliations", "list", filters] as const,

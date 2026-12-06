@@ -17,7 +17,8 @@ export type NavIcon =
   | "tracking"
   | "configurations"
   | "pickupRequests"
-  | "dropOffMonitor";
+  | "dropOffMonitor"
+  | "leaderboard";
 
 export interface NavItem {
   label: string;
@@ -45,6 +46,12 @@ export const NAVIGATION: NavSection[] = [
         label: "Transactions",
         href: "/dva-transactions",
         icon: "transactions",
+        roles: ["ADMIN", "ACCOUNT_OFFICER", "RELATIONSHIP_OFFICER"],
+      },
+      {
+        label: "Leaderboard",
+        href: "/leaderboard",
+        icon: "leaderboard",
         roles: ["ADMIN", "ACCOUNT_OFFICER", "RELATIONSHIP_OFFICER"],
       },
       {
