@@ -9,45 +9,47 @@
 
 :root {
   color-scheme: light;
+  /* Brand blue from the Muvment logo (#0673ff), a touch deeper so white text on it stays easy to read. */
   --background: #ffffff;
-  --foreground: #000000;
+  --foreground: #0b1220;
   --surface: #ffffff;
-  --subtle: #f4f4f5;
-  --muted: #5b5b63;
-  --border: #e4e4e7;
-  --input: #94949d;
-  --brand: #0b7a5a;
+  --subtle: #f3f6fb;
+  --muted: #5a6476;
+  --border: #e2e8f1;
+  --input: #929cad;
+  --brand: #0566e6;
   --brand-foreground: #ffffff;
-  --brand-soft: #e6f6f0;
+  --brand-soft: #e8f1ff;
   --danger: #b42318;
   --danger-soft: #fef3f2;
   --success: #067647;
   --success-soft: #ecfdf3;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px -8px rgb(0 0 0 / 0.12);
-  /* Scrollbars: a soft brand-tinted grey that turns brand green when grabbed. */
-  --scrollbar-thumb: color-mix(in srgb, var(--brand) 22%, #c4c4cc);
-  --scrollbar-thumb-hover: color-mix(in srgb, var(--brand) 70%, #c4c4cc);
+  --shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 8px 24px -8px rgb(15 23 42 / 0.12);
+  /* Scrollbars: a soft blue-tinted grey that turns brand blue when grabbed. */
+  --scrollbar-thumb: color-mix(in srgb, var(--brand) 20%, #c5ccd8);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--brand) 70%, #c5ccd8);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #09090b;
-  --foreground: #fafafa;
-  --surface: #111114;
-  --subtle: #1b1b20;
-  --muted: #a1a1aa;
-  --border: #26262c;
-  --input: #61616b;
-  --brand: #2fcf97;
-  --brand-foreground: #04211a;
-  --brand-soft: #0f2b23;
+  /* Deep navy greys, with a lighter logo blue that stands out on them. */
+  --background: #070b13;
+  --foreground: #f4f7fc;
+  --surface: #0d131f;
+  --subtle: #151d2c;
+  --muted: #9ba7bb;
+  --border: #212b3d;
+  --input: #5c687d;
+  --brand: #4c95ff;
+  --brand-foreground: #021330;
+  --brand-soft: #0f2246;
   --danger: #f97066;
   --danger-soft: #2a1211;
   --success: #47cd89;
   --success-soft: #0f2a1b;
   --shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 32px -8px rgb(0 0 0 / 0.6);
-  --scrollbar-thumb: color-mix(in srgb, var(--brand) 22%, #3a3a42);
-  --scrollbar-thumb-hover: color-mix(in srgb, var(--brand) 75%, #3a3a42);
+  --scrollbar-thumb: color-mix(in srgb, var(--brand) 22%, #353f52);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--brand) 75%, #353f52);
 }
 
 @theme inline {
