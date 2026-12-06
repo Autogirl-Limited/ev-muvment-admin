@@ -165,6 +165,11 @@ export const queryKeys = {
     detail: (id: string) => ["pickup-requests", "detail", id] as const,
   },
   dropOffMonitor: ["drop-off-monitor"] as const,
+  paymentHolds: {
+    all: ["payment-holds"] as const,
+    active: (search: string) => ["payment-holds", "active", search] as const,
+    history: (filters: unknown) => ["payment-holds", "history", filters] as const,
+  },
   groups: {
     all: ["groups"] as const,
     list: (filters: unknown) => ["groups", "list", filters] as const,

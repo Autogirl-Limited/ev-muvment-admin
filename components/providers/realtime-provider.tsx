@@ -55,6 +55,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
             toast.info(`${naira(tx.amount)} received${tx.payer_name ? ` from ${tx.payer_name}` : ""}.`);
           }
           queryClient.invalidateQueries({ queryKey: queryKeys.dvaTransactions.all });
+          // A driver on hold paying in moves them towards "Paid" live.
+          queryClient.invalidateQueries({ queryKey: queryKeys.paymentHolds.all });
           break;
         }
         case "daily_checklist.updated": {
@@ -118,6 +120,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           // These features have no dedicated event, so refresh their dashboards off the generic notification title.
           if (/pick-up (extension )?request/i.test(notification.title)) {
             queryClient.invalidateQueries({ queryKey: queryKeys.pickupRequests.all });
+          }
+          if (/payment hold/i.test(notification.title)) {
+            queryClient.invalidateQueries({ queryKey: queryKeys.paymentHolds.all });
           }
           if (notification.title.startsWith("Drop-off")) {
             queryClient.invalidateQueries({ queryKey: queryKeys.dropOffMonitor });

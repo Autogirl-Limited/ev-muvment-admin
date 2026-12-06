@@ -128,6 +128,13 @@ const ICONS: Record<NavIcon, ReactNode> = {
       <path d="M9 18h6" />
     </>
   ),
+  paymentHolds: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      <path d="M12 15v2" />
+    </>
+  ),
   pickupRequests: (
     <>
       <circle cx="12" cy="12" r="9" />
