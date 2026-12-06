@@ -5,31 +5,26 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AccessDenied } from "@/components/dashboard/access-denied";
-import { ConfigPageHeader, EmptyState, ErrorState, Icon, IconButton } from "@/components/dashboard/screen-kit";
-import { AddMembersDialog } from "@/components/configurations/group-detail-page";
-import { Avatar } from "@/components/people/people-parts";
+import { ConfigPageHeader, EmptyState, ErrorState, Icon } from "@/components/dashboard/screen-kit";
+import { reachCount, ReportRecipientsCard } from "@/components/configurations/report-recipients";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
-import { removeGroupMember } from "@/lib/api/checklists-groups";
 import {
   downloadDailyReport,
   getDailyReport,
   sendDailyReport,
   type DailyReportOverview,
-  type ReportRecipient,
   type ReportRun,
   type ReportRunStatus,
   type ReportTrigger,
 } from "@/lib/api/daily-report";
 import { downloadBlob } from "@/lib/export/spreadsheet";
-import { formatDateTime, formatRelative, fullName, LAGOS, naira } from "@/lib/format";
-import { ROLE_LABELS } from "@/lib/navigation";
+import { formatDateTime, formatRelative, LAGOS, naira } from "@/lib/format";
 import { CACHE } from "@/lib/query/cache";
 import { queryKeys } from "@/lib/query/keys";
 import { useCurrentUser } from "@/lib/query/user";
@@ -92,7 +87,7 @@ function errorMessage(error: unknown, fallback: string) {
 function ScheduleCard({ overview }: { overview: DailyReportOverview }) {
   const { schedule } = overview;
   const lastScheduled = overview.recent_runs.find((run) => run.trigger === "SCHEDULED");
-  const reaching = overview.recipients.filter((recipient) => recipient.receives).length;
+  const reaching = reachCount(overview.recipients, overview.external_emails ?? []);
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-border bg-surface p-5 shadow-card sm:p-6">
@@ -138,86 +133,6 @@ function ScheduleCard({ overview }: { overview: DailyReportOverview }) {
   );
 }
 
-// ---------------------------------------------------------------- recipients
-
-function RecipientRow({ recipient, onRemove }: { recipient: ReportRecipient; onRemove: () => void }) {
-  return (
-    <li className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
-      <Avatar person={recipient} />
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate text-sm font-medium">{fullName(recipient)}</span>
-          <Badge tone={recipient.user_type === "ADMIN" ? "brand" : "neutral"}>{ROLE_LABELS[recipient.user_type]}</Badge>
-        </p>
-        {recipient.receives ? (
-          <p className="truncate text-xs text-muted">{recipient.email}</p>
-        ) : (
-          <p className="flex items-center gap-1 text-xs font-medium text-danger">
-            <Icon name="alertTriangle" className="size-3.5 shrink-0" />
-            <span className="min-w-0">{recipient.reason ?? "Won't receive it"}</span>
-          </p>
-        )}
-      </div>
-      <IconButton label={`Stop sending to ${fullName(recipient)}`} icon="userMinus" tone="danger" onClick={onRemove} />
-    </li>
-  );
-}
-
-function RecipientsCard({
-  overview,
-  onAdd,
-  onRemove,
-}: {
-  overview: DailyReportOverview;
-  onAdd: () => void;
-  onRemove: (recipient: ReportRecipient) => void;
-}) {
-  const recipients = overview.recipients;
-  const reaching = recipients.filter((recipient) => recipient.receives).length;
-  const blocked = recipients.length - reaching;
-
-  return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold">
-            Recipients <span className="font-normal tabular-nums text-muted">({recipients.length})</span>
-          </h2>
-          <p className="text-xs text-muted">
-            {reaching} will get the email
-            {blocked > 0 && <span className="text-danger"> · {blocked} can&apos;t receive it</span>}
-          </p>
-        </div>
-        <Button onClick={onAdd}>
-          <Icon name="userPlus" className="size-4" />
-          Add people
-        </Button>
-      </header>
-
-      {recipients.length === 0 ? (
-        <EmptyState
-          icon="mail"
-          title="Nobody gets this report yet"
-          action={
-            <Button onClick={onAdd}>
-              <Icon name="userPlus" className="size-4" />
-              Add the first person
-            </Button>
-          }
-        >
-          Add staff who should get the daily spreadsheet. Until then, the 2 AM run is skipped.
-        </EmptyState>
-      ) : (
-        <ul className="divide-y divide-border">
-          {recipients.map((recipient) => (
-            <RecipientRow key={recipient.id} recipient={recipient} onRemove={() => onRemove(recipient)} />
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
 // ---------------------------------------------------------------- send / download
 
 function SendCard({ overview, onSent }: { overview: DailyReportOverview; onSent: () => void }) {
@@ -227,7 +142,7 @@ function SendCard({ overview, onSent }: { overview: DailyReportOverview; onSent:
   const days = Array.from({ length: 14 }, (_, index) => addDays(latest, -index));
   const [day, setDay] = useState(latest);
   const [confirmGroup, setConfirmGroup] = useState(false);
-  const reaching = overview.recipients.filter((recipient) => recipient.receives).length;
+  const reaching = reachCount(overview.recipients, overview.external_emails ?? []);
 
   const send = useMutation({
     mutationFn: (target: "ME" | "GROUP") => sendDailyReport({ target, date: day }),
@@ -381,9 +296,6 @@ export function DailyReportPage() {
   const isAdmin = user.user_type === "ADMIN";
   const isStaff = isAdmin || user.user_type === "ACCOUNT_OFFICER" || user.user_type === "RELATIONSHIP_OFFICER";
   const queryClient = useQueryClient();
-  const toast = useToast();
-  const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState<ReportRecipient | null>(null);
 
   const query = useQuery({
     queryKey: queryKeys.dailyReport,
@@ -397,18 +309,6 @@ export function DailyReportPage() {
     queryClient.invalidateQueries({ queryKey: queryKeys.dailyReport });
     queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
   };
-
-  const remove = useMutation({
-    mutationFn: (recipient: ReportRecipient) => removeGroupMember(overview!.group_id, recipient.id),
-    onSuccess: (_, recipient) => {
-      queryClient.setQueryData<DailyReportOverview>(queryKeys.dailyReport, (current) =>
-        current ? { ...current, recipients: current.recipients.filter((item) => item.id !== recipient.id) } : current,
-      );
-      refresh();
-      setRemoving(null);
-      toast.success(`${fullName(recipient)} won't get the report any more.`);
-    },
-  });
 
   if (!isStaff) return <AccessDenied />;
 
@@ -447,12 +347,8 @@ export function DailyReportPage() {
     );
   }
 
-  const reaching = overview.recipients.filter((recipient) => recipient.receives).length;
-  const group = {
-    id: overview.group_id,
-    name: overview.group_name,
-    members: overview.recipients.map((recipient) => ({ ...recipient, phone_number: null })),
-  };
+  const externalEmails = overview.external_emails ?? [];
+  const reaching = reachCount(overview.recipients, externalEmails);
 
   return (
     <div>
@@ -461,22 +357,23 @@ export function DailyReportPage() {
       <div className="space-y-5">
         <ScheduleCard overview={overview} />
 
-        {overview.recipients.length > 0 && reaching === 0 && (
+        {overview.recipients.length + externalEmails.length > 0 && reaching === 0 && (
           <Alert tone="error">
-            Nobody listed can receive the email right now, so the next send will be skipped. Add a staff member with an email address.
+            Nobody listed can receive the email right now, so the next send will be skipped. Add a staff member or an email address.
           </Alert>
         )}
 
         {/* Phones: recipients, send, history. Desktop: send sits in a sticky right column. */}
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
           <div className="lg:col-start-1 lg:row-start-1">
-            <RecipientsCard
-              overview={overview}
-              onAdd={() => setAdding(true)}
-              onRemove={(recipient) => {
-                remove.reset();
-                setRemoving(recipient);
-              }}
+            <ReportRecipientsCard
+              groupId={overview.group_id}
+              groupName={overview.group_name}
+              reportName="daily payment report"
+              recipients={overview.recipients}
+              externalEmails={externalEmails}
+              isAdmin={isAdmin}
+              onChanged={refresh}
             />
           </div>
           <div className="space-y-5 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
@@ -497,25 +394,6 @@ export function DailyReportPage() {
           </div>
         </div>
       </div>
-
-      <Modal open={adding} onClose={() => setAdding(false)} title="Add people to the daily report" size="lg">
-        {adding && <AddMembersDialog group={group} isAdmin={isAdmin} onClose={() => setAdding(false)} onAdded={refresh} />}
-      </Modal>
-
-      <ConfirmDialog
-        open={removing !== null}
-        onClose={() => setRemoving(null)}
-        onConfirm={() => removing && remove.mutate(removing)}
-        title="Stop sending the report?"
-        confirmLabel="Remove"
-        loading={remove.isPending}
-        error={remove.error ? errorMessage(remove.error, "Couldn't remove this person.") : null}
-      >
-        <p>
-          <strong className="font-semibold text-foreground">{removing ? fullName(removing) : ""}</strong> will stop getting the daily payment report.
-          You can add them back at any time.
-        </p>
-      </ConfirmDialog>
     </div>
   );
 }

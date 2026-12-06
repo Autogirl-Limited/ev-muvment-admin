@@ -46,6 +46,16 @@ export const queryKeys = {
   },
   /** The daily DVA payments email: schedule, recipients, send history. */
   dailyReport: ["daily-report"] as const,
+  boltVariance: {
+    all: ["bolt-variance"] as const,
+    report: (filters: unknown) => ["bolt-variance", "report", filters] as const,
+    rides: (filters: unknown) => ["bolt-variance", "rides", filters] as const,
+    drivers: ["bolt-variance", "drivers"] as const,
+    candidates: (search: string) => ["bolt-variance", "candidates", search] as const,
+    syncRuns: ["bolt-variance", "sync-runs"] as const,
+    /** The 5 AM email: schedule, recipients, send history. */
+    emailSettings: ["bolt-variance", "email-settings"] as const,
+  },
   leaderboard: {
     all: ["leaderboard"] as const,
     board: (filters: unknown) => ["leaderboard", "board", filters] as const,
