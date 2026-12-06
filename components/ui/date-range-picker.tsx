@@ -9,7 +9,7 @@ export function lagosToday() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: LAGOS }).format(new Date());
 }
 
-function addDays(dateText: string, days: number) {
+export function addDays(dateText: string, days: number) {
   const [year, month, day] = dateText.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day + days, 12));
   return date.toISOString().slice(0, 10);
@@ -48,20 +48,83 @@ export function dateLabel(date: string) {
 function rangeLabel(from: string, to: string) {
   if (!from && !to) return "All time";
   if (from && to && from === to) return dateLabel(from);
+  if (from && to && from.slice(0, 4) === to.slice(0, 4)) {
+    // Same year: say it once, or not at all when it is this year ("1 Nov to 30 Nov").
+    const dayMonth = (date: string) =>
+      new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+    return to.slice(0, 4) === lagosToday().slice(0, 4) ? `${dayMonth(from)} to ${dayMonth(to)}` : `${dayMonth(from)} to ${dateLabel(to)}`;
+  }
   if (from && to) return `${dateLabel(from)} to ${dateLabel(to)}`;
   if (from) return `From ${dateLabel(from)}`;
   return `Until ${dateLabel(to)}`;
 }
 
-type Preset = "today" | "yesterday" | "7" | "month" | "all";
+export type DatePreset = "today" | "yesterday" | "7" | "week" | "lastWeek" | "month" | "lastMonth" | "year" | "all";
 
-const PRESETS: Array<[Preset, string]> = [
-  ["today", "Today"],
-  ["yesterday", "Yesterday"],
-  ["7", "Last 7 days"],
-  ["month", "This month"],
-  ["all", "All time"],
-];
+export const PRESET_LABELS: Record<DatePreset, string> = {
+  today: "Today",
+  yesterday: "Yesterday",
+  "7": "Last 7 days",
+  week: "This week",
+  lastWeek: "Last week",
+  month: "This month",
+  lastMonth: "Last month",
+  year: "This year",
+  all: "All time",
+};
+
+const DEFAULT_PRESETS: DatePreset[] = ["today", "yesterday", "7", "month", "all"];
+
+/** Monday of the week `dateText` falls in. */
+export function mondayOf(dateText: string) {
+  const [year, month, day] = dateText.split("-").map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day, 12)).getUTCDay(); // 0 = Sunday
+  return addDays(dateText, -((weekday + 6) % 7));
+}
+
+export function monthEnd(dateText: string) {
+  return addDays(`${shiftMonth(dateText.slice(0, 7), 1)}-01`, -1);
+}
+
+/** The dates a preset stands for, as of `today` (Lagos). "This …" presets end today. */
+export function presetRange(preset: DatePreset, today = lagosToday()): { from: string; to: string } {
+  switch (preset) {
+    case "today":
+      return { from: today, to: today };
+    case "yesterday":
+      return { from: addDays(today, -1), to: addDays(today, -1) };
+    case "7":
+      return { from: addDays(today, -6), to: today };
+    case "week":
+      return { from: mondayOf(today), to: today };
+    case "lastWeek": {
+      const from = addDays(mondayOf(today), -7);
+      return { from, to: addDays(from, 6) };
+    }
+    case "month":
+      return { from: monthStart(today), to: today };
+    case "lastMonth": {
+      const from = `${shiftMonth(today.slice(0, 7), -1)}-01`;
+      return { from, to: monthEnd(from) };
+    }
+    case "year":
+      return { from: `${today.slice(0, 4)}-01-01`, to: today };
+    case "all":
+      return { from: "", to: "" };
+  }
+}
+
+/** The first of `presets` whose dates are exactly `from`..`to`, if any. */
+export function matchPreset(from: string, to: string, presets: DatePreset[], today = lagosToday()) {
+  return presets.find((preset) => {
+    const range = presetRange(preset, today);
+    return range.from === from && range.to === to;
+  });
+}
+
+function spanDays(from: string, to: string) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+}
 
 interface DateRangePickerProps {
   from: string;
@@ -73,9 +136,29 @@ interface DateRangePickerProps {
   compact?: boolean;
   /** Offer the "All time" (no bounds) range. Turn off when the API needs dates. */
   allowAll?: boolean;
+  /** Quick ranges to offer, in order. Defaults to today, yesterday, last 7 days, this month, all time. */
+  presets?: DatePreset[];
+  /** Days after this (YYYY-MM-DD) can't be picked, e.g. today for reports. */
+  maxDate?: string;
+  /** Longest range that can be applied, in days. */
+  maxDays?: number;
+  /** Replaces the small "Date range" caption above the dates, e.g. "This month". */
+  title?: string;
 }
 
-export function DateRangePicker({ from, to, onApply, align = "start", className = "", compact = false, allowAll = true }: DateRangePickerProps) {
+export function DateRangePicker({
+  from,
+  to,
+  onApply,
+  align = "start",
+  className = "",
+  compact = false,
+  allowAll = true,
+  presets: presetIds = DEFAULT_PRESETS,
+  maxDate,
+  maxDays,
+  title,
+}: DateRangePickerProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [draftFrom, setDraftFrom] = useState(from);
@@ -97,34 +180,11 @@ export function DateRangePicker({ from, to, onApply, align = "start", className 
     }
   };
 
-  const setPreset = (preset: Preset) => {
-    if (preset === "all") {
-      setDraftFrom("");
-      setDraftTo("");
-      return;
-    }
-    if (preset === "today") {
-      setDraftFrom(today);
-      setDraftTo(today);
-      setMonth(today.slice(0, 7));
-      return;
-    }
-    if (preset === "yesterday") {
-      const yesterday = addDays(today, -1);
-      setDraftFrom(yesterday);
-      setDraftTo(yesterday);
-      setMonth(yesterday.slice(0, 7));
-      return;
-    }
-    if (preset === "7") {
-      setDraftFrom(addDays(today, -6));
-      setDraftTo(today);
-      setMonth(today.slice(0, 7));
-      return;
-    }
-    setDraftFrom(monthStart(today));
-    setDraftTo(today);
-    setMonth(today.slice(0, 7));
+  const setPreset = (preset: DatePreset) => {
+    const range = presetRange(preset, today);
+    setDraftFrom(range.from);
+    setDraftTo(range.to);
+    if (range.from) setMonth(range.from.slice(0, 7));
   };
 
   const apply = () => {
@@ -132,8 +192,9 @@ export function DateRangePicker({ from, to, onApply, align = "start", className 
     setOpen(false);
   };
   const panelAlign = align === "end" ? "sm:left-auto sm:right-0" : "sm:right-auto";
-  const presets = allowAll ? PRESETS : PRESETS.filter(([id]) => id !== "all");
-  const canApply = allowAll || Boolean(draftFrom);
+  const presets = presetIds.filter((id) => allowAll || id !== "all");
+  const tooLong = Boolean(maxDays && draftFrom && spanDays(draftFrom, draftTo || draftFrom) > maxDays);
+  const canApply = (allowAll || Boolean(draftFrom)) && !tooLong;
 
   useEffect(() => {
     if (!open) return;
@@ -173,7 +234,7 @@ export function DateRangePicker({ from, to, onApply, align = "start", className 
             <rect x="4" y="4" width="16" height="18" rx="2" />
           </svg>
         ) : (
-          <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
+          <span aria-hidden className="hidden size-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand min-[400px]:flex">
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M8 2v4M16 2v4M4 10h16" />
               <rect x="4" y="4" width="16" height="18" rx="2" />
@@ -181,7 +242,7 @@ export function DateRangePicker({ from, to, onApply, align = "start", className 
           </span>
         )}
         <span className="min-w-0 flex-1">
-          {!compact && <span className="block text-[0.7rem] font-semibold uppercase tracking-wide text-muted">Date range</span>}
+          {!compact && <span className="block truncate text-[0.7rem] font-semibold uppercase tracking-wide text-muted">{title ?? "Date range"}</span>}
           <span className={`block truncate ${compact ? "font-medium" : "font-semibold"}`}>
             {compact && <span className="sr-only">Date range: </span>}
             {rangeLabel(from, to)}
@@ -200,16 +261,21 @@ export function DateRangePicker({ from, to, onApply, align = "start", className 
             <div className="border-b border-border bg-subtle/50 p-3 sm:border-b-0 sm:border-r">
               <p className="px-1 text-xs font-semibold uppercase text-muted">Quick ranges</p>
               <div className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-1">
-                {presets.map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setPreset(id)}
-                    className="rounded-lg px-3 py-2 text-left text-sm font-medium transition hover:bg-surface"
-                  >
-                    {label}
-                  </button>
-                ))}
+                {presets.map((id) => {
+                  const range = presetRange(id, today);
+                  const active = range.from === draftFrom && range.to === (draftTo || draftFrom);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setPreset(id)}
+                      className={`rounded-lg px-3 py-2 text-left text-sm font-medium transition ${active ? "bg-surface text-brand shadow-card" : "hover:bg-surface"}`}
+                    >
+                      {PRESET_LABELS[id]}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -236,14 +302,16 @@ export function DateRangePicker({ from, to, onApply, align = "start", className 
                 {days.map((day) => {
                   const selected = day === draftFrom || day === draftTo;
                   const ranged = draftFrom && draftTo && day > draftFrom && day < draftTo;
+                  const blocked = Boolean(maxDate && day > maxDate);
                   return (
                     <button
                       key={day}
                       type="button"
+                      disabled={blocked}
                       aria-pressed={selected}
                       aria-label={dateLabel(day)}
                       onClick={() => pick(day)}
-                      className={`h-9 rounded-lg text-sm font-medium transition ${
+                      className={`h-9 rounded-lg text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-30 ${
                         selected
                           ? "bg-brand text-brand-foreground"
                           : ranged
@@ -260,7 +328,9 @@ export function DateRangePicker({ from, to, onApply, align = "start", className 
               </div>
 
               <div className="mt-4 flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-xs text-muted">{rangeLabel(draftFrom, draftTo)}</p>
+                <p className={`text-xs ${tooLong ? "text-danger" : "text-muted"}`}>
+                  {tooLong ? `Pick ${maxDays} days or fewer` : rangeLabel(draftFrom, draftTo)}
+                </p>
                 <div className="grid grid-cols-2 gap-2 sm:flex">
                   <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
                   <Button onClick={apply} disabled={!canApply}>Apply</Button>
