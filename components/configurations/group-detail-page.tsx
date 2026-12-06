@@ -480,7 +480,7 @@ export function GroupDetailPage({ id }: { id: string }) {
                     <Icon name="mail" className="size-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{item.email}</p>
+                    <p className="text-sm font-medium [overflow-wrap:anywhere]">{item.email}</p>
                     <p className="truncate text-xs text-muted">{item.name ?? `Added ${formatDate(item.created_at)}`}</p>
                   </div>
                   <IconButton label={`Remove ${item.email}`} icon="trash" tone="danger" onClick={() => { removeEmail.reset(); setRemovingEmail(item); }} />

@@ -197,12 +197,12 @@ function SyncBar({ sync, canSync, onSynced }: { sync: SyncState; canSync: boolea
 function Tile({ label, value, tone = "default", loading, children }: { label: string; value: string; tone?: "default" | "danger" | "success" | "brand"; loading: boolean; children?: ReactNode }) {
   const colour = tone === "danger" ? "text-danger" : tone === "success" ? "text-success" : tone === "brand" ? "text-brand" : "";
   return (
-    <div className="min-w-0 rounded-2xl border border-border bg-surface p-4 shadow-card">
+    <div className="@container min-w-0 rounded-2xl border border-border bg-surface p-4 shadow-card">
       <p className="text-xs font-medium uppercase leading-snug tracking-wide text-muted">{label}</p>
       {loading ? (
         <div className="mt-2 h-7 w-24 animate-pulse rounded bg-subtle" />
       ) : (
-        <p className={`mt-1.5 truncate text-xl font-semibold tabular-nums sm:text-2xl ${colour}`} title={value}>
+        <p className={`mt-1.5 truncate text-[clamp(1rem,12cqi,1.5rem)] font-semibold leading-tight tabular-nums ${colour}`} title={value}>
           {value}
         </p>
       )}
@@ -224,12 +224,12 @@ function NetHero({ report, loading }: { report: VarianceReport | undefined; load
           ? { box: "border-danger/30 bg-danger-soft", text: "text-danger", label: "Net shortfall" }
           : { box: "border-success/30 bg-success-soft", text: "text-success", label: "Net overpaid" };
   return (
-    <div className={`col-span-2 min-w-0 rounded-2xl border p-4 shadow-card sm:p-5 lg:col-span-1 lg:row-span-2 ${tone.box}`}>
+    <div className={`@container col-span-2 min-w-0 rounded-2xl border p-4 shadow-card sm:p-5 md:col-span-4 lg:col-span-1 lg:row-span-2 ${tone.box}`}>
       <p className={`text-xs font-semibold uppercase tracking-wide ${tone.text}`}>{tone.label}</p>
       {loading ? (
         <div className="mt-2 h-10 w-36 animate-pulse rounded bg-subtle" />
       ) : (
-        <p className={`mt-1.5 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${tone.text}`}>{signed(net)}</p>
+        <p className={`mt-1.5 text-[clamp(1.75rem,11cqi,2.5rem)] font-semibold leading-tight tracking-tight tabular-nums [overflow-wrap:anywhere] ${tone.text}`}>{signed(net)}</p>
       )}
       <p className="mt-2 text-sm text-muted">Paid into DVAs minus cash collected on Bolt, for the {count.format(compared)} linked {compared === 1 ? "driver" : "drivers"} with activity.</p>
       {!loading && totals && (
@@ -355,18 +355,18 @@ function DriverDialog({
         </span>
       </div>
 
-      <dl className="grid grid-cols-3 gap-2">
+      <dl className="grid gap-2 sm:grid-cols-3">
         {[
           { label: "Bolt cash", value: naira(row.bolt_cash), sub: `${row.cash_rides} cash ${row.cash_rides === 1 ? "ride" : "rides"}` },
           { label: "DVA paid", value: naira(row.dva_amount), sub: `${row.dva_transfers} ${row.dva_transfers === 1 ? "transfer" : "transfers"}` },
           { label: "Gap", value: row.variance === null ? "–" : signed(row.variance), sub: row.variance === null ? "Not compared" : "DVA − cash" },
         ].map((item, index) => (
-          <div key={item.label} className="min-w-0 rounded-xl bg-subtle/70 p-3">
+          <div key={item.label} className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 rounded-xl bg-subtle/70 px-3 py-2.5 sm:block sm:p-3">
             <dt className="text-xs text-muted">{item.label}</dt>
-            <dd className={`mt-0.5 truncate text-base font-semibold tabular-nums sm:text-lg ${index === 2 && row.variance !== null && row.status !== "BALANCED" ? (Math.round(row.variance) < 0 ? "text-danger" : Math.round(row.variance) > 0 ? "text-success" : "") : ""}`}>
+            <dd className={`col-start-2 row-span-2 row-start-1 text-right text-base font-semibold tabular-nums sm:mt-0.5 sm:truncate sm:text-left sm:text-lg ${index === 2 && row.variance !== null && row.status !== "BALANCED" ? (Math.round(row.variance) < 0 ? "text-danger" : Math.round(row.variance) > 0 ? "text-success" : "") : ""}`}>
               {item.value}
             </dd>
-            <p className="truncate text-xs text-muted">{item.sub}</p>
+            <p className="text-xs text-muted sm:truncate">{item.sub}</p>
           </div>
         ))}
       </dl>
@@ -388,8 +388,21 @@ function DriverDialog({
       {row.days.length > 1 && (
         <section>
           <h3 className="mb-2 text-sm font-semibold">By day</h3>
-          <div className="overflow-hidden rounded-xl border border-border">
-            <table className="w-full text-sm">
+          <ul className="divide-y divide-border rounded-xl border border-border sm:hidden">
+            {row.days.map((day) => (
+              <li key={day.day} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">{dayLabel(day.day)}</span>
+                  <span className="block text-xs text-muted tabular-nums">
+                    Bolt {naira(day.bolt_cash)} · DVA {naira(day.dva_amount)}
+                  </span>
+                </span>
+                <Gap value={day.variance} status={day.status} className="shrink-0" />
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-xl border border-border sm:block">
+            <table className="w-full whitespace-nowrap text-sm">
               <thead className="bg-subtle/70 text-xs text-muted">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">Day</th>
@@ -426,7 +439,7 @@ function DriverDialog({
           ) : cashRides.length === 0 ? (
             <p className="rounded-xl bg-subtle/60 px-4 py-3 text-sm text-muted">No finished cash rides in this period.</p>
           ) : (
-            <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-xl border border-border">
+            <ul className="divide-y divide-border rounded-xl border border-border sm:max-h-64 sm:overflow-y-auto">
               {cashRides.map((ride) => (
                 <li key={ride.order_reference} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
                   <span className="min-w-0">
@@ -487,7 +500,7 @@ function BoltDriversTab({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
-      <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 border-b border-border p-4 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap gap-1.5">
           {(["ALL", "UNLINKED", "LINKED", "IGNORED"] as const).map((key) => (
             <button
@@ -501,7 +514,7 @@ function BoltDriversTab({ isAdmin }: { isAdmin: boolean }) {
             </button>
           ))}
         </div>
-        <div className="lg:w-72">
+        <div className="xl:w-72 xl:shrink-0">
           <SearchInput value={search} onChange={setSearch} placeholder="Search Bolt drivers" label="Search Bolt drivers" />
         </div>
       </div>
@@ -524,17 +537,17 @@ function BoltDriversTab({ isAdmin }: { isAdmin: boolean }) {
                   {driver.name.charAt(0).toUpperCase()}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{driver.name}</p>
+                  <p className="text-sm font-medium [overflow-wrap:anywhere]">{driver.name}</p>
                   <p className="truncate text-xs text-muted">{[driver.phone, driver.email].filter(Boolean).join(" · ") || "No contact details"}</p>
                 </div>
               </div>
-              <div className="flex min-w-0 items-center gap-2 sm:w-[22rem] sm:justify-end">
+              <div className="flex min-w-0 items-center gap-2 pl-12 sm:w-[22rem] sm:shrink-0 sm:justify-end sm:pl-0">
                 <Icon name={driver.user ? "link" : "unlink"} className={`size-4 shrink-0 ${driver.user ? "text-brand" : "text-muted"}`} />
                 <div className="min-w-0 flex-1 sm:text-right">
                   {driver.user ? (
                     <>
-                      <p className="truncate text-sm font-medium">{driver.user.name}</p>
-                      <p className="truncate text-xs text-muted">{MATCH_LABEL[driver.match_method]}</p>
+                      <p className="text-sm font-medium [overflow-wrap:anywhere] sm:truncate">{driver.user.name}</p>
+                      <p className="text-xs text-muted sm:truncate">{MATCH_LABEL[driver.match_method]}</p>
                     </>
                   ) : (
                     <p className="text-sm text-muted">{driver.ignored ? "Not one of our drivers" : "Not linked"}</p>
@@ -663,7 +676,7 @@ export function BoltVariancePage() {
         }
       />
 
-      <div role="tablist" aria-label="View" className="mb-5 inline-grid grid-cols-2 gap-1 rounded-xl border border-border bg-subtle/60 p-1">
+      <div role="tablist" aria-label="View" className="mb-5 grid w-full grid-cols-2 gap-1 rounded-xl border border-border bg-subtle/60 p-1 sm:inline-grid sm:w-auto">
         {(["variance", "drivers"] as const).map((key) => (
           <button
             key={key}
@@ -727,7 +740,7 @@ export function BoltVariancePage() {
           )}
 
           <div className={`space-y-5 transition-opacity ${stale ? "opacity-60" : ""}`} aria-busy={loading || stale}>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1.4fr_1fr_1fr] lg:grid-rows-2">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-[1.4fr_1fr_1fr] lg:grid-rows-2">
               <NetHero report={report} loading={loading} />
               <Tile label="Shortfall" value={naira(totals?.shortfall ?? 0)} tone={(totals?.short ?? 0) > 0 ? "danger" : "default"} loading={loading}>
                 {count.format(totals?.short ?? 0)} {totals?.short === 1 ? "driver" : "drivers"} paid in less
@@ -744,8 +757,8 @@ export function BoltVariancePage() {
             </div>
 
             <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
-              <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-center lg:justify-between">
-                <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 lg:flex-wrap lg:overflow-visible">
+              <div className="flex flex-col gap-3 border-b border-border p-4 xl:flex-row xl:items-center xl:justify-between">
+                <div className="flex flex-wrap gap-1.5">
                   {FILTERS.map((filter) => {
                     const active = status === filter.key;
                     const n = counts[filter.key] ?? 0;
@@ -763,8 +776,8 @@ export function BoltVariancePage() {
                     );
                   })}
                 </div>
-                <div className="lg:w-72">
-                  <SearchInput value={search} onChange={setSearch} placeholder="Search name, phone or plate" label="Search drivers" />
+                <div className="xl:w-72 xl:shrink-0">
+                  <SearchInput value={search} onChange={setSearch} placeholder="Name, phone or plate" label="Search drivers" />
                 </div>
               </div>
 
@@ -786,7 +799,7 @@ export function BoltVariancePage() {
                 <>
                   {/* Desktop table */}
                   <table className="hidden w-full text-sm md:table">
-                    <thead className="bg-subtle/70 text-xs uppercase text-muted">
+                    <thead className="whitespace-nowrap bg-subtle/70 text-xs uppercase text-muted">
                       <tr>
                         <th className="px-5 py-3 text-left font-semibold">Driver</th>
                         <th className="px-3 py-3 text-left font-semibold">Status</th>
@@ -826,7 +839,7 @@ export function BoltVariancePage() {
                         <button type="button" onClick={() => setSelected(row)} className="w-full px-4 py-3.5 text-left transition active:bg-subtle/60">
                           <span className="flex items-start justify-between gap-3">
                             <span className="min-w-0">
-                              <span className="block truncate text-sm font-medium">{row.name}</span>
+                              <span className="block text-sm font-medium [overflow-wrap:anywhere]">{row.name}</span>
                               <span className="block truncate text-xs text-muted">{row.vehicle_plate_number ?? row.phone ?? "Bolt only"}</span>
                             </span>
                             <StatusChip status={row.status} compact />

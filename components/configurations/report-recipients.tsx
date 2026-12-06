@@ -116,7 +116,7 @@ export function ReportRecipientsCard({
             {blocked > 0 && <span className="text-danger"> · {blocked} can&apos;t receive it</span>}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 [&>*]:flex-1 [&>*]:whitespace-nowrap sm:[&>*]:flex-none">{actions}</div>
+        <div className="grid w-full gap-2 min-[360px]:grid-cols-2 sm:flex sm:w-auto [&>*]:whitespace-nowrap">{actions}</div>
       </header>
 
       {total === 0 ? (
@@ -138,7 +138,7 @@ export function ReportRecipientsCard({
                         <Badge tone={recipient.user_type === "ADMIN" ? "brand" : "neutral"}>{ROLE_LABELS[recipient.user_type]}</Badge>
                       </p>
                       {recipient.receives ? (
-                        <p className="truncate text-xs text-muted">{recipient.email}</p>
+                        <p className="text-xs text-muted [overflow-wrap:anywhere]">{recipient.email}</p>
                       ) : (
                         <p className="flex items-center gap-1 text-xs font-medium text-danger">
                           <Icon name="alertTriangle" className="size-3.5 shrink-0" />
@@ -172,7 +172,7 @@ export function ReportRecipientsCard({
                       <Icon name="mail" className="size-4" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{item.email}</p>
+                      <p className="text-sm font-medium [overflow-wrap:anywhere]">{item.email}</p>
                       <p className="truncate text-xs text-muted">{item.name ?? "Outside the app"}</p>
                     </div>
                     <IconButton
