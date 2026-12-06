@@ -77,6 +77,10 @@ export interface CheckResult {
   holds_created: number;
   holds_updated: number;
   holds_cleared: number;
+  /** Short drivers unlocked straight away because they had already paid the balance in. */
+  already_paid?: number;
+  /** Short drivers already released for that day (by an admin or an earlier payment). */
+  released_before?: number;
 }
 
 export function listActiveHolds(search: string | undefined, signal?: AbortSignal) {
