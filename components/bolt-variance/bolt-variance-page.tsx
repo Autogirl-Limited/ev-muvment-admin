@@ -294,7 +294,7 @@ function Tile({ label, value, tone = "default", loading, children }: { label: st
   );
 }
 
-function NetHero({ report, loading }: { report: VarianceReport | undefined; loading: boolean }) {
+function NetHero({ report, loading, onShow }: { report: VarianceReport | undefined; loading: boolean; onShow: (status: VarianceStatus) => void }) {
   const totals = report?.totals;
   const net = Math.round(totals?.net_variance ?? 0);
   const compared = (totals?.short ?? 0) + (totals?.over ?? 0) + (totals?.balanced ?? 0);
@@ -316,16 +316,47 @@ function NetHero({ report, loading }: { report: VarianceReport | undefined; load
       )}
       <p className="mt-2 text-sm text-muted">Paid into DVAs minus cash collected on Bolt, for the {count.format(compared)} linked {compared === 1 ? "driver" : "drivers"} with activity.</p>
       {!loading && totals && (
-        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-black/5 pt-3 text-sm dark:border-white/10">
-          <div>
-            <dt className="text-xs text-muted">Bolt cash</dt>
-            <dd className="font-semibold tabular-nums">{naira(totals.compared_bolt_cash)}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted">DVA received</dt>
-            <dd className="font-semibold tabular-nums">{naira(totals.compared_dva_amount)}</dd>
-          </div>
-        </dl>
+        <>
+          <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-black/5 pt-3 text-sm dark:border-white/10">
+            <div className="min-w-0">
+              <dt className="text-xs text-muted">Bolt cash</dt>
+              <dd className="font-semibold tabular-nums">{naira(totals.bolt_cash)}</dd>
+              {totals.bolt_cash !== totals.compared_bolt_cash && (
+                <dd className="text-xs text-muted tabular-nums">{naira(totals.compared_bolt_cash)} compared</dd>
+              )}
+            </div>
+            <div className="min-w-0">
+              {/* Every DVA payment in the period, so it matches the DVA transactions page. */}
+              <dt className="text-xs text-muted">DVA received</dt>
+              <dd className="font-semibold tabular-nums">{naira(totals.dva_amount)}</dd>
+              {totals.dva_amount !== totals.compared_dva_amount && (
+                <dd className="text-xs text-muted tabular-nums">{naira(totals.compared_dva_amount)} compared</dd>
+              )}
+            </div>
+          </dl>
+          {(totals.bolt_cash_unlinked > 0 || totals.dva_not_on_bolt > 0) && (
+            <ul className="mt-3 space-y-1.5 border-t border-black/5 pt-3 text-xs text-muted dark:border-white/10">
+              {totals.bolt_cash_unlinked > 0 && (
+                <li>
+                  <span className="font-medium text-foreground tabular-nums">{naira(totals.bolt_cash_unlinked)}</span> Bolt cash from{" "}
+                  {count.format(totals.unlinked)} Bolt {totals.unlinked === 1 ? "driver" : "drivers"} not linked to us isn&apos;t compared.{" "}
+                  <button type="button" onClick={() => onShow("UNLINKED")} className="font-medium text-brand underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand">
+                    Show them
+                  </button>
+                </li>
+              )}
+              {totals.dva_not_on_bolt > 0 && (
+                <li>
+                  <span className="font-medium text-foreground tabular-nums">{naira(totals.dva_not_on_bolt)}</span> paid in by{" "}
+                  {count.format(totals.not_on_bolt)} {totals.not_on_bolt === 1 ? "driver" : "drivers"} with no Bolt account isn&apos;t compared.{" "}
+                  <button type="button" onClick={() => onShow("NOT_ON_BOLT")} className="font-medium text-brand underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand">
+                    Show them
+                  </button>
+                </li>
+              )}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );
@@ -890,7 +921,14 @@ export function BoltVariancePage() {
 
           <div className={`space-y-5 transition-opacity ${stale ? "opacity-60" : ""}`} aria-busy={loading || stale}>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-[1.4fr_1fr_1fr] lg:grid-rows-2">
-              <NetHero report={report} loading={loading} />
+              <NetHero
+                report={report}
+                loading={loading}
+                onShow={(next) => {
+                  url.set({ status: next });
+                  document.getElementById("variance-drivers")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              />
               <Tile label="Shortfall" value={naira(totals?.shortfall ?? 0)} tone={(totals?.short ?? 0) > 0 ? "danger" : "default"} loading={loading}>
                 {count.format(totals?.short ?? 0)} {totals?.short === 1 ? "driver" : "drivers"} paid in less
               </Tile>
@@ -905,7 +943,7 @@ export function BoltVariancePage() {
               </Tile>
             </div>
 
-            <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
+            <section id="variance-drivers" className="scroll-mt-4 overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
               <div className="flex flex-col gap-3 border-b border-border p-4 xl:flex-row xl:items-center xl:justify-between">
                 <div className="flex flex-wrap gap-1.5">
                   {FILTERS.map((filter) => {
