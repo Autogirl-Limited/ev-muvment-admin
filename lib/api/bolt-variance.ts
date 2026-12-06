@@ -53,7 +53,14 @@ export interface VarianceDay {
   dva_transfers: number;
   variance: number | null;
   status: VarianceStatus;
+  /** Cash ride fares that day, before any correction from Bolt's export. */
+  fare_cash?: number;
+  /** `bolt_cash` is Bolt's "Collected cash" from the uploaded export. */
+  cash_from_export?: boolean;
 }
+
+/** Where a driver's Bolt cash came from: ride fares, Bolt's export ("Collected cash"), or some days each. */
+export type CashSource = "RIDES" | "BOLT_EXPORT" | "MIXED";
 
 export interface VarianceRow {
   /** The driver's user id, or `bolt:<uuid>` for a Bolt driver not linked yet. */
@@ -73,6 +80,9 @@ export interface VarianceRow {
   /** DVA minus Bolt cash: negative means they paid in less. Null when not compared. */
   variance: number | null;
   status: VarianceStatus;
+  /** Cash ride fares over the period, before any correction from Bolt's export. */
+  fare_cash?: number;
+  cash_source?: CashSource;
   days: VarianceDay[];
 }
 
@@ -105,6 +115,10 @@ export interface VarianceReport {
   generated_at: string;
   stale_warning: string | null;
   sync: SyncState;
+  /** Days whose Bolt cash is Bolt's "Collected cash" from an uploaded single-day export. */
+  export_days?: string[];
+  /** Days without one: their Bolt cash is ride fares, which can be higher than the cash collected. */
+  missing_export_days?: string[];
 }
 
 export interface BoltRide {

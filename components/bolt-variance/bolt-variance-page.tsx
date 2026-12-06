@@ -294,6 +294,58 @@ function Tile({ label, value, tone = "default", loading, children }: { label: st
   );
 }
 
+/** True when Bolt's export changed this driver's cash from what the ride fares said. */
+function correctedCash(row: VarianceRow) {
+  return row.cash_source !== undefined && row.cash_source !== "RIDES" && row.fare_cash !== undefined && Math.round(row.fare_cash) !== Math.round(row.bolt_cash);
+}
+
+const UPLOAD_HREF = "/configurations/bolt-reconciliations";
+
+/** Says where the Bolt cash on screen came from, and how to correct it when it's ride fares. */
+function CashSourceNote({ report }: { report: VarianceReport }) {
+  const withExport = report.export_days ?? [];
+  const missing = report.missing_export_days ?? [];
+  const today = lagosToday();
+  // Today isn't over, so there's no export for it yet: nothing to ask for.
+  const missingPast = missing.filter((day) => day < today);
+  const hasCash = report.totals.bolt_cash > 0;
+  if (!hasCash || (withExport.length === 0 && missingPast.length === 0)) return null;
+  const single = report.date_from === report.date_to;
+  const days = (list: string[]) => (list.length === 1 ? periodWords(list[0], list[0]) : `${list.length} of these days`);
+
+  if (missingPast.length === 0) {
+    return (
+      <div className="flex items-start gap-2 rounded-xl border border-success/30 bg-success-soft px-4 py-3 text-sm text-success">
+        <Icon name="check" className="mt-0.5 size-4 shrink-0" />
+        <span>
+          Bolt cash is the <strong className="font-semibold">Collected cash</strong> from Bolt&apos;s Earnings per driver export
+          {single ? " uploaded for this day" : " uploaded for each of these days"}.
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-900 sm:flex-row sm:items-center sm:justify-between dark:text-sky-100">
+      <span className="flex items-start gap-2">
+        <Icon name="info" className="mt-0.5 size-4 shrink-0" />
+        <span>
+          Bolt cash for {days(missingPast)} is ride fares, which can be more than a driver actually collected (for example when a rider used a Bolt promo), so
+          some shortfalls may be too high. Upload Bolt&apos;s Earnings per driver export for {missingPast.length === 1 ? "that day" : "each day"} to use
+          Bolt&apos;s <strong className="font-semibold">Collected cash</strong> and correct payment holds.
+          {withExport.length > 0 && ` ${days(withExport)} already ${withExport.length === 1 ? "uses" : "use"} it.`}
+        </span>
+      </span>
+      <Link
+        href={UPLOAD_HREF}
+        className="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-lg border border-current/30 px-3 py-2 text-xs font-semibold transition hover:bg-white/40 sm:self-auto dark:hover:bg-white/10"
+      >
+        Upload Bolt export
+        <Icon name="arrowRight" className="size-3.5" />
+      </Link>
+    </div>
+  );
+}
+
 function NetHero({ report, loading, onShow }: { report: VarianceReport | undefined; loading: boolean; onShow: (status: VarianceStatus) => void }) {
   const totals = report?.totals;
   const net = Math.round(totals?.net_variance ?? 0);
@@ -499,7 +551,13 @@ function DriverDialog({
 
       <dl className="grid gap-2 sm:grid-cols-3">
         {[
-          { label: "Bolt cash", value: naira(row.bolt_cash), sub: `${row.cash_rides} cash ${row.cash_rides === 1 ? "ride" : "rides"}` },
+          {
+            label: correctedCash(row) ? "Bolt cash collected" : "Bolt cash",
+            value: naira(row.bolt_cash),
+            sub: correctedCash(row)
+              ? `From Bolt's export · fares ${naira(row.fare_cash ?? 0)}`
+              : `${row.cash_rides} cash ${row.cash_rides === 1 ? "ride" : "rides"}`,
+          },
           { label: "DVA paid", value: naira(row.dva_amount), sub: `${row.dva_transfers} ${row.dva_transfers === 1 ? "transfer" : "transfers"}` },
           { label: "Gap", value: row.variance === null ? "–" : signed(row.variance), sub: row.variance === null ? "Not compared" : "DVA − cash" },
         ].map((item, index) => (
@@ -912,6 +970,8 @@ export function BoltVariancePage() {
           {report && <SyncBar sync={report.sync} canSync={isAdmin} onSynced={refresh} />}
 
 
+          {report && <CashSourceNote report={report} />}
+
           {report?.stale_warning && report.sync.configured && (
             <div className="flex items-start gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
               <Icon name="alertTriangle" className="mt-0.5 size-4 shrink-0" />
@@ -1011,7 +1071,14 @@ export function BoltVariancePage() {
                           </td>
                           <td className="px-3 py-3"><StatusChip status={row.status} /></td>
                           <td className="px-3 py-3 text-right tabular-nums text-muted">{row.cash_rides}</td>
-                          <td className="px-3 py-3 text-right tabular-nums">{naira(row.bolt_cash)}</td>
+                          <td className="px-3 py-3 text-right tabular-nums">
+                            {naira(row.bolt_cash)}
+                            {correctedCash(row) && (
+                              <span className="block text-xs text-muted" title="Bolt's Collected cash, from the uploaded export">
+                                fares {naira(row.fare_cash ?? 0)}
+                              </span>
+                            )}
+                          </td>
                           <td className="px-3 py-3 text-right tabular-nums">{naira(row.dva_amount)}</td>
                           <td className="px-5 py-3 text-right"><Gap value={row.variance} status={row.status} /></td>
                         </tr>
@@ -1032,7 +1099,11 @@ export function BoltVariancePage() {
                             <StatusChip status={row.status} compact />
                           </span>
                           <span className="mt-2 grid grid-cols-3 gap-2 text-xs">
-                            <span><span className="block text-muted">Bolt cash</span><span className="font-medium tabular-nums">{naira(row.bolt_cash)}</span></span>
+                            <span>
+                              <span className="block text-muted">Bolt cash</span>
+                              <span className="font-medium tabular-nums">{naira(row.bolt_cash)}</span>
+                              {correctedCash(row) && <span className="block text-muted tabular-nums">fares {naira(row.fare_cash ?? 0)}</span>}
+                            </span>
                             <span><span className="block text-muted">DVA</span><span className="font-medium tabular-nums">{naira(row.dva_amount)}</span></span>
                             <span className="text-right"><span className="block text-muted">Gap</span><Gap value={row.variance} status={row.status} /></span>
                           </span>
