@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AccessDenied } from "@/components/dashboard/access-denied";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon } from "@/components/dashboard/screen-kit";
@@ -12,15 +12,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { addDays } from "@/components/ui/date-range-picker";
+import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
 import {
   exportVariance,
   getVarianceEmailSettings,
+  getVarianceRuns,
   sendVarianceEmail,
   type VarianceEmailSettings,
-  type VarianceRun,
 } from "@/lib/api/bolt-variance";
 import type { ReportRunStatus, ReportTrigger } from "@/lib/api/daily-report";
 import { downloadBlob } from "@/lib/export/spreadsheet";
@@ -204,14 +205,38 @@ function SendCard({ settings, onSent }: { settings: VarianceEmailSettings; onSen
   );
 }
 
-function HistoryCard({ runs }: { runs: VarianceRun[] }) {
+const HISTORY_PAGE_SIZE = 8;
+
+/** Send history, a page at a time, so it stays quick however long it gets. */
+function HistoryCard() {
+  const [page, setPage] = useState(1);
+  const history = useQuery({
+    queryKey: queryKeys.boltVariance.emailRuns(page),
+    queryFn: ({ signal }) => getVarianceRuns({ page, page_size: HISTORY_PAGE_SIZE }, signal),
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: true,
+    ...CACHE.live,
+  });
+  const runs = history.data?.items ?? [];
+  const pagination = history.data?.pagination;
+  const total = pagination?.total_items ?? 0;
+
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
-      <header className="border-b border-border px-4 py-3.5 sm:px-5">
-        <h2 className="text-base font-semibold">Recent sends</h2>
-        <p className="text-xs text-muted">Scheduled emails, previews and resends</p>
+      <header className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">Recent sends</h2>
+          <p className="text-xs text-muted">Scheduled emails, previews and resends</p>
+        </div>
+        {total > 0 && <span className="shrink-0 rounded-full bg-subtle px-2 py-0.5 text-xs tabular-nums text-muted">{total} total</span>}
       </header>
-      {runs.length === 0 ? (
+      {history.isPending ? (
+        <div role="status" aria-label="Loading" className="animate-pulse divide-y divide-border">
+          {[0, 1, 2].map((row) => <div key={row} className="h-20 bg-subtle/40" />)}
+        </div>
+      ) : history.isError && !history.data ? (
+        <ErrorState message={errorMessage(history.error, "The send history couldn't be loaded.")} onRetry={() => history.refetch()} />
+      ) : runs.length === 0 ? (
         <EmptyState icon="clock" title="Nothing sent yet">
           Sends show up here, including any that failed.
         </EmptyState>
@@ -264,6 +289,7 @@ function HistoryCard({ runs }: { runs: VarianceRun[] }) {
           })}
         </ul>
       )}
+      {total > HISTORY_PAGE_SIZE && <Pagination pagination={pagination} onPage={setPage} noun="sends" />}
     </section>
   );
 }
@@ -371,7 +397,7 @@ export function BoltVarianceReportPage() {
             </p>
           </div>
           <div className="lg:col-start-1 lg:row-start-2">
-            <HistoryCard runs={settings.recent_runs} />
+            <HistoryCard />
           </div>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { apiFetch } from "@/lib/api/browser";
 import { toQuery } from "@/lib/api/configuration";
 import type { GroupExternalEmail } from "@/lib/api/checklists-groups";
 import type { ReportRecipient, ReportRunStatus, ReportTrigger } from "@/lib/api/daily-report";
+import type { Pagination } from "@/lib/api/staff";
 
 /**
  * Bolt cash vs DVA payments. The API keeps its own copy of Bolt's rides
@@ -178,10 +179,39 @@ export interface VarianceEmailSettings {
   bolt_configured: boolean;
 }
 
+/** A Bolt fleet company the API key can reach, with what we hold for it. */
+export interface BoltCompany {
+  company_id: number;
+  name: string;
+  legal_name: string | null;
+  city_name: string | null;
+  country_code: string | null;
+  /** "active" or "deactivated" as Bolt reports it. */
+  status: string;
+  drivers: number;
+  linked_drivers: number;
+  rides: number;
+  first_ride_date: string | null;
+  last_ride_date: string | null;
+  last_seen_at: string | null;
+}
+
 const BASE = "/bolt-variance";
 
-export function getVariance(range: { dateFrom: string; dateTo: string }, signal?: AbortSignal) {
+export function getVariance(range: { dateFrom: string; dateTo: string; company?: number }, signal?: AbortSignal) {
   return apiFetch<VarianceReport>(`${BASE}${toQuery(range)}`, { signal });
+}
+
+export function getBoltCompanies(signal?: AbortSignal) {
+  return apiFetch<BoltCompany[]>(`${BASE}/companies`, { signal });
+}
+
+export function syncBoltCompanies() {
+  return apiFetch<{ found: number; companies: BoltCompany[] }>(`${BASE}/companies/sync`, { method: "POST" });
+}
+
+export function getVarianceRuns(params: { page: number; page_size: number }, signal?: AbortSignal) {
+  return apiFetch<{ items: VarianceRun[]; pagination: Pagination }>(`${BASE}/report/runs${toQuery(params)}`, { signal });
 }
 
 export function getDriverRides(params: { key: string; dateFrom: string; dateTo: string }, signal?: AbortSignal) {
@@ -193,7 +223,7 @@ function toBlob(file: { file_name: string; content_type: string; content_base64:
   return { fileName: file.file_name, blob: new Blob([bytes], { type: file.content_type }) };
 }
 
-export async function exportVariance(params: { dateFrom: string; dateTo: string; format: "xlsx" | "csv" }) {
+export async function exportVariance(params: { dateFrom: string; dateTo: string; format: "xlsx" | "csv"; company?: number }) {
   const file = await apiFetch<{ file_name: string; content_type: string; content_base64: string }>(
     `${BASE}/export${toQuery(params)}`,
   );

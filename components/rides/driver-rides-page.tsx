@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, Icon } from "@/components/dashboard/screen-kit"
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
+import { CompanyPicker } from "@/components/bolt-variance/companies";
 import { exportRides, getDriverRidesOverview, type DriverRidesOverview } from "@/lib/api/bolt-rides";
 import { downloadBlob } from "@/lib/export/spreadsheet";
 import { naira } from "@/lib/format";
@@ -236,8 +237,9 @@ export function DriverRidesPage({ driverKey }: { driverKey: string }) {
         </div>
       </header>
 
-      <div className="mb-5">
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
         <RangeNav range={period} />
+        <CompanyPicker value={period.company} onChange={period.setCompany} className="sm:w-64" />
       </div>
 
       {overview.isError && !data ? (

@@ -203,6 +203,8 @@ export type RideFilters = {
   settlement?: string;
   statusGroup?: string;
   search?: string;
+  /** A Bolt company id; leave out for every company. */
+  company?: number;
 };
 
 const BASE = "/bolt-rides";
@@ -221,10 +223,58 @@ export async function exportRides(params: RideFilters & { sort?: RideSort; forma
   return { fileName: file.file_name, blob: new Blob([bytes], { type: file.content_type }) };
 }
 
-export function getRideDrivers(params: { dateFrom: string; dateTo: string; search?: string; sort?: DriverSort }, signal?: AbortSignal) {
+export function getRideDrivers(params: { dateFrom: string; dateTo: string; search?: string; sort?: DriverSort; company?: number }, signal?: AbortSignal) {
   return apiFetch<DriverRideStats[]>(`${BASE}/drivers${toQuery(params)}`, { signal });
 }
 
-export function getDriverRidesOverview(key: string, range: { dateFrom: string; dateTo: string }, signal?: AbortSignal) {
+export function getDriverRidesOverview(key: string, range: { dateFrom: string; dateTo: string; company?: number }, signal?: AbortSignal) {
   return apiFetch<DriverRidesOverview>(`${BASE}/drivers/${encodeURIComponent(key)}${toQuery(range)}`, { signal });
+}
+
+/** Live from Bolt: what an online driver is doing right now. */
+export type OnlineState = "waiting" | "on_ride" | "on_break" | "unknown";
+
+export interface OnlineDriver {
+  key: string;
+  bolt_uuid: string;
+  user_id: string | null;
+  linked: boolean;
+  name: string;
+  bolt_name: string | null;
+  username: string | null;
+  phone: string | null;
+  plate_number: string | null;
+  company_id: number;
+  company_name: string;
+  state: OnlineState;
+  state_since: string | null;
+  lat: number | null;
+  lng: number | null;
+  vehicle: { plate: string | null; make: string | null; model: string | null; year: number | null; colour: string | null };
+  categories: string[];
+  cash_rides_enabled: boolean | null;
+  current_order: {
+    order_reference: string | null;
+    state: string | null;
+    category_name: string | null;
+    price: number | null;
+    currency: string | null;
+    pickup_address: string | null;
+    dropoff_address: string | null;
+  } | null;
+  scheduled_rides_today: number;
+}
+
+export interface OnlineDrivers {
+  configured: boolean;
+  fetched_at: string;
+  refresh_seconds: number;
+  companies_checked: number;
+  errors: string[];
+  counts: { total: number; waiting: number; on_ride: number; on_break: number; linked: number };
+  drivers: OnlineDriver[];
+}
+
+export function getOnlineDrivers(params: { company?: number }, signal?: AbortSignal) {
+  return apiFetch<OnlineDrivers>(`${BASE}/online${toQuery(params)}`, { signal });
 }

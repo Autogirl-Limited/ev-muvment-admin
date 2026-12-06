@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api/browser";
+import type { Pagination } from "@/lib/api/staff";
 import { toQuery } from "@/lib/api/configuration";
 import type { GroupExternalEmail, GroupMember } from "@/lib/api/checklists-groups";
 
@@ -48,6 +49,10 @@ const BASE = "/dva-transactions/daily-report";
 
 export function getDailyReport(signal?: AbortSignal) {
   return apiFetch<DailyReportOverview>(BASE, { signal });
+}
+
+export function getDailyReportRuns(params: { page: number; page_size: number }, signal?: AbortSignal) {
+  return apiFetch<{ items: ReportRun[]; pagination: Pagination }>(`${BASE}/runs${toQuery(params)}`, { signal });
 }
 
 export function sendDailyReport(input: { target: "ME" | "GROUP"; date: string }) {

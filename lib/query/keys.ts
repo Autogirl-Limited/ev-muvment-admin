@@ -46,12 +46,14 @@ export const queryKeys = {
   },
   /** The daily DVA payments email: schedule, recipients, send history. */
   dailyReport: ["daily-report"] as const,
+  dailyReportRuns: (page: number) => ["daily-report", "runs", page] as const,
   boltRides: {
     all: ["bolt-rides"] as const,
     list: (filters: unknown) => ["bolt-rides", "list", filters] as const,
     summary: (filters: unknown) => ["bolt-rides", "summary", filters] as const,
     drivers: (filters: unknown) => ["bolt-rides", "drivers", filters] as const,
     driver: (key: string, range: unknown) => ["bolt-rides", "driver", key, range] as const,
+    online: (company: number | undefined) => ["bolt-rides", "online", company ?? "all"] as const,
   },
   boltVariance: {
     all: ["bolt-variance"] as const,
@@ -62,6 +64,9 @@ export const queryKeys = {
     syncRuns: ["bolt-variance", "sync-runs"] as const,
     /** The 5 AM email: schedule, recipients, send history. */
     emailSettings: ["bolt-variance", "email-settings"] as const,
+    emailRuns: (page: number) => ["bolt-variance", "email-settings", "runs", page] as const,
+    /** Bolt fleet companies the API key can reach. */
+    companies: ["bolt-variance", "companies"] as const,
   },
   leaderboard: {
     all: ["leaderboard"] as const,

@@ -57,9 +57,30 @@ function loadMaps() {
 
 const COLORS = { online: "#16a34a", ack: "#d97706", offline: "#64748b", route: "#2563eb" } as const;
 
-export function TrackingMap({ points, route = [], onSelect }: { points: TrackingMapPoint[]; route?: TrackingMapPoint[]; onSelect?: (id: string) => void }) {
+export function TrackingMap({
+  points,
+  route = [],
+  onSelect,
+  fitKey,
+  focus,
+  className = "min-h-[28rem]",
+  label = "Vehicle tracking map",
+  fallback = "Live vehicle data remains available in the list.",
+}: {
+  points: TrackingMapPoint[];
+  route?: TrackingMapPoint[];
+  onSelect?: (id: string) => void;
+  /** When set, the map only re-fits to the points when this changes, so live refreshes don't move a view the user zoomed. */
+  fitKey?: string;
+  /** Centre and zoom on this spot (e.g. a driver picked from a list). */
+  focus?: { lat: number; lng: number; at: number } | null;
+  className?: string;
+  label?: string;
+  fallback?: string;
+}) {
   const node = useRef<HTMLDivElement>(null);
   const map = useRef<MapsMap | null>(null);
+  const fitted = useRef<string | null>(null);
   const overlays = useRef<Array<{ setMap: (map: null) => void }>>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,7 +111,7 @@ export function TrackingMap({ points, route = [], onSelect }: { points: Tracking
             position: { lat: point.latitude, lng: point.longitude },
             title: point.label,
             icon: {
-              path: "M12 2C7.6 2 4 5.6 4 10c0 5.8 8 12 8 12s8-6.2 8-12c0-4.4-3.6-8-8-8zm0 11a3 3 0 110-6 3 3 0 010 6z",
+              path: "M12 2C7.6 2 4 5.6 4 10c0 5.8 8 12 8 12s8-6.2 8-12c0-4.4-3.6-8-8-8zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6z",
               fillColor: COLORS[point.tone ?? "offline"],
               fillOpacity: 1,
               strokeColor: "#ffffff",
@@ -114,17 +135,27 @@ export function TrackingMap({ points, route = [], onSelect }: { points: Tracking
           });
           overlays.current.push(line);
         }
-        if (allPoints.length === 1) {
-          map.current.setCenter({ lat: allPoints[0].latitude, lng: allPoints[0].longitude });
-          map.current.setZoom(15);
-        } else if (allPoints.length > 1) {
-          map.current.fitBounds(bounds, 56);
+        const shouldFit = fitKey === undefined || (allPoints.length > 0 && fitted.current !== fitKey);
+        if (shouldFit) {
+          if (allPoints.length === 1) {
+            map.current.setCenter({ lat: allPoints[0].latitude, lng: allPoints[0].longitude });
+            map.current.setZoom(15);
+          } else if (allPoints.length > 1) {
+            map.current.fitBounds(bounds, 56);
+          }
+          if (fitKey !== undefined) fitted.current = fitKey;
         }
       })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Map unavailable."));
     return () => { cancelled = true; };
-  }, [onSelect, points, route]);
+  }, [onSelect, points, route, fitKey]);
 
-  if (error) return <div className="flex min-h-96 items-center justify-center bg-subtle/40 p-6"><Alert tone="error">{error} Live vehicle data remains available in the list.</Alert></div>;
-  return <div ref={node} className="min-h-[28rem] w-full bg-subtle" aria-label="Vehicle tracking map" />;
+  useEffect(() => {
+    if (!focus || !map.current) return;
+    map.current.setCenter({ lat: focus.lat, lng: focus.lng });
+    map.current.setZoom(15);
+  }, [focus]);
+
+  if (error) return <div className={`flex items-center justify-center bg-subtle/40 p-6 ${className}`}><Alert tone="error">{error} {fallback}</Alert></div>;
+  return <div ref={node} className={`w-full bg-subtle ${className}`} aria-label={label} />;
 }
