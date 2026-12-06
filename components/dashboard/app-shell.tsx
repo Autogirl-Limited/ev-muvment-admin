@@ -134,6 +134,13 @@ const ICONS: Record<NavIcon, ReactNode> = {
       <path d="M12 7v5l3 2" />
     </>
   ),
+  rides: (
+    <>
+      <circle cx="6" cy="19" r="2.5" />
+      <circle cx="18" cy="5" r="2.5" />
+      <path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" />
+    </>
+  ),
   leaderboard: (
     <>
       <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" />

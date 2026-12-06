@@ -371,6 +371,19 @@ function DriverDialog({
         ))}
       </dl>
 
+      {row.bolt_driver_uuids.length > 0 && (
+        <Link
+          href={`/rides/drivers/${encodeURIComponent(row.key)}?from=${range.dateFrom}&to=${range.dateTo}`}
+          className="flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-3 text-sm font-medium transition hover:bg-subtle"
+        >
+          <span className="flex items-center gap-2">
+            <Icon name="car" className="size-4 text-muted" />
+            All their rides, routes and payments
+          </span>
+          <Icon name="chevronRight" className="size-4 shrink-0 text-muted" />
+        </Link>
+      )}
+
       {row.status === "UNLINKED" && (
         <Alert tone="info">
           <span className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
