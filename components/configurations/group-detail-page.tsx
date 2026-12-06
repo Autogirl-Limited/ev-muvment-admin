@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -17,6 +18,8 @@ import {
   addGroupMember,
   deleteGroup,
   isAccountsTeam,
+  isDailyReportGroup,
+  isStaffOnlyGroup,
   removeGroupMember,
   searchUsers,
   type Group,
@@ -40,7 +43,18 @@ function RoleBadge({ type }: { type: GroupMember["user_type"] }) {
 // ---------- Add members ----------
 type Progress = { status: "working" | "done" | "failed"; message?: string };
 
-function AddMembersDialog({ group, isAdmin, onClose }: { group: Group; isAdmin: boolean; onClose: () => void }) {
+export function AddMembersDialog({
+  group,
+  isAdmin,
+  onClose,
+  onAdded,
+}: {
+  group: Pick<Group, "id" | "name" | "members">;
+  isAdmin: boolean;
+  onClose: () => void;
+  /** Called after people were added, so a screen with its own query can refresh. */
+  onAdded?: () => void;
+}) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [search, setSearch] = useState("");
@@ -48,7 +62,7 @@ function AddMembersDialog({ group, isAdmin, onClose }: { group: Group; isAdmin: 
   const [progress, setProgress] = useState<Record<string, Progress>>({});
   const [running, setRunning] = useState(false);
   const term = useDebounced(search);
-  const staffOnly = isAccountsTeam(group.name);
+  const staffOnly = isStaffOnlyGroup(group.name);
   const memberIds = new Set((group.members ?? []).map((member) => member.id));
 
   const users = useQuery({
@@ -92,6 +106,7 @@ function AddMembersDialog({ group, isAdmin, onClose }: { group: Group; isAdmin: 
       }
     }
     queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+    onAdded?.();
     setRunning(false);
     if (failures === 0) {
       toast.success(`${ids.length} ${ids.length === 1 ? "person" : "people"} added to ${group.name}.`);
@@ -132,7 +147,11 @@ function AddMembersDialog({ group, isAdmin, onClose }: { group: Group; isAdmin: 
       </div>
 
       {staffOnly && (
-        <Alert tone="info">Only staff can join the Accounts Team, because members receive alerts about every driver&apos;s payments.</Alert>
+        <Alert tone="info">
+          {isDailyReportGroup(group.name)
+            ? "Only staff can receive the daily payment report, because it lists every driver's payments."
+            : "Only staff can join the Accounts Team, because members receive alerts about every driver's payments."}
+        </Alert>
       )}
 
       <div className="max-h-[min(22rem,48dvh)] overflow-y-auto rounded-xl border border-border">
@@ -324,6 +343,17 @@ export function GroupDetailPage({ id }: { id: string }) {
           </>
         }
       />
+
+      {isDailyReportGroup(group.name) && (
+        <div className="mb-5">
+          <Alert tone="info">
+            <strong className="font-semibold">Receives the daily payment report.</strong> Everyone here is emailed an Excel file of every DVA payment at 2:00 AM.{" "}
+            <Link href="/configurations/daily-report" className="font-medium text-brand underline-offset-2 hover:underline">
+              Open the report settings
+            </Link>
+          </Alert>
+        </div>
+      )}
 
       {special && (
         <div className="mb-5">

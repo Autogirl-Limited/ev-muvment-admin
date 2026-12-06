@@ -44,6 +44,8 @@ export const queryKeys = {
     detail: (id: string) => ["dva-transactions", "detail", id] as const,
     stats: (filters: unknown) => ["dva-transactions", "stats", filters] as const,
   },
+  /** The daily DVA payments email: schedule, recipients, send history. */
+  dailyReport: ["daily-report"] as const,
   leaderboard: {
     all: ["leaderboard"] as const,
     board: (filters: unknown) => ["leaderboard", "board", filters] as const,
