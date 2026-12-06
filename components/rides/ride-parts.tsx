@@ -8,6 +8,7 @@ import { addDays, DateRangePicker, lagosToday, type DatePreset } from "@/compone
 import { ApiError } from "@/lib/api/browser";
 import type { VarianceStatus } from "@/lib/api/bolt-variance";
 import type { DriverRideStats, Ride, RideDay, RideSummary, Settlement, SettlementShare, StatusGroup } from "@/lib/api/bolt-rides";
+import { companyFromParam } from "@/components/bolt-variance/companies";
 import { useUrlState } from "@/lib/hooks/use-url-state";
 import { LAGOS, naira } from "@/lib/format";
 
@@ -187,11 +188,24 @@ export function useRideRange() {
   const valid = isDate(fromParam) && isDate(toParam) && fromParam <= toParam && toParam <= today && spanDays(fromParam, toParam) <= MAX_RANGE_DAYS;
   const dateFrom = valid ? fromParam : defaultFrom;
   const dateTo = valid ? toParam : today;
+  const company = companyFromParam(url.get("company"));
   const goTo = (next: { from: string; to: string }) => {
     const isDefault = next.from === defaultFrom && next.to === today;
     url.set({ from: isDefault ? null : next.from, to: isDefault ? null : next.to });
   };
-  return { url, today, dateFrom, dateTo, range: { dateFrom, dateTo }, span: spanDays(dateFrom, dateTo), goTo, isDefault: !valid };
+  const setCompany = (next: number | undefined) => url.set({ company: next === undefined ? null : String(next) });
+  return {
+    url,
+    today,
+    dateFrom,
+    dateTo,
+    company,
+    setCompany,
+    range: { dateFrom, dateTo, company },
+    span: spanDays(dateFrom, dateTo),
+    goTo,
+    isDefault: !valid,
+  };
 }
 
 export function RangeNav({ range }: { range: ReturnType<typeof useRideRange> }) {
@@ -574,7 +588,7 @@ export function TopDrivers({ drivers, loading, range }: { drivers: DriverRideSta
   );
 }
 
-export function driverHref(key: string, range?: { dateFrom: string; dateTo: string }) {
-  const query = range ? `?from=${range.dateFrom}&to=${range.dateTo}` : "";
+export function driverHref(key: string, range?: { dateFrom: string; dateTo: string; company?: number }) {
+  const query = range ? `?from=${range.dateFrom}&to=${range.dateTo}${range.company !== undefined ? `&company=${range.company}` : ""}` : "";
   return `/rides/drivers/${encodeURIComponent(key)}${query}`;
 }

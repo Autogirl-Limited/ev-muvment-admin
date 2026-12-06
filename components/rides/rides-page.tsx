@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 
+import { CompanyPicker } from "@/components/bolt-variance/companies";
 import { AccessDenied } from "@/components/dashboard/access-denied";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon, SearchInput } from "@/components/dashboard/screen-kit";
 import { Alert } from "@/components/ui/alert";
@@ -37,6 +38,7 @@ import {
   useRideRange,
   when,
 } from "./ride-parts";
+import { OnlinePanel, OnlineStrip } from "./online-drivers";
 import { RidesBrowser } from "./rides-browser";
 
 type Range = { dateFrom: string; dateTo: string };
@@ -130,7 +132,7 @@ const DRIVER_SORTS: Array<{ value: DriverSort; label: string }> = [
   { value: "NAME", label: "Name A–Z" },
 ];
 
-function DriversTab({ range }: { range: Range }) {
+function DriversTab({ range }: { range: Range & { company?: number } }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<DriverSort>("FARES");
   const term = useDebounced(search).trim();
@@ -262,12 +264,13 @@ export function RidesPage() {
   const toast = useToast();
   const period = useRideRange();
   const { url, range } = period;
-  const view = url.get("view") === "drivers" ? "drivers" : "rides";
+  const viewParam = url.get("view");
+  const view = viewParam === "drivers" || viewParam === "online" ? viewParam : "rides";
 
   const summary = useQuery({
     queryKey: queryKeys.boltRides.summary(range),
     queryFn: ({ signal }) => getRidesSummary(range, signal),
-    enabled: isStaff,
+    enabled: isStaff && view !== "online",
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: true,
     ...CACHE.live,
@@ -293,6 +296,7 @@ export function RidesPage() {
         title="Rides"
         description="Every ride on Bolt: who drove it, where it went, how the rider paid and whether cash reached us through the driver's DVA."
         actions={
+          view === "online" ? undefined : (
           <>
             <Button variant="secondary" disabled={!data || noRides} loading={download.isPending && download.variables === "csv"} onClick={() => download.mutate("csv")}>
               CSV
@@ -302,12 +306,13 @@ export function RidesPage() {
               Excel
             </Button>
           </>
+          )
         }
       />
 
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div role="tablist" aria-label="View" className="grid w-full grid-cols-2 gap-1 rounded-xl border border-border bg-subtle/60 p-1 sm:inline-grid sm:w-auto">
-          {(["rides", "drivers"] as const).map((key) => (
+        <div role="tablist" aria-label="View" className="grid w-full grid-cols-3 gap-1 rounded-xl border border-border bg-subtle/60 p-1 sm:inline-grid sm:w-auto">
+          {(["rides", "drivers", "online"] as const).map((key) => (
             <button
               key={key}
               type="button"
@@ -316,20 +321,32 @@ export function RidesPage() {
               onClick={() => url.set({ view: key === "rides" ? null : key })}
               className={`rounded-lg px-4 py-2 text-sm font-medium transition pointer-coarse:py-2.5 ${view === key ? "bg-surface text-foreground shadow-card" : "text-muted hover:text-foreground"}`}
             >
-              {key === "rides" ? "All rides" : "By driver"}
+              {key === "rides" ? "All rides" : key === "drivers" ? "By driver" : (
+                <span className="inline-flex items-center justify-center gap-1.5">
+                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-success" />
+                  <span className="sm:hidden">Online</span>
+                  <span className="hidden sm:inline">Online now</span>
+                </span>
+              )}
             </button>
           ))}
         </div>
-        <RangeNav range={period} />
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          {view !== "online" && <RangeNav range={period} />}
+          <CompanyPicker value={period.company} onChange={period.setCompany} className="sm:w-60" />
+        </div>
       </div>
 
-      {summary.isError && !data ? (
+      {view === "online" ? (
+        <OnlinePanel company={period.company} />
+      ) : summary.isError && !data ? (
         <div className="rounded-2xl border border-border bg-surface shadow-card">
           <ErrorState message={errorMessage(summary.error, "Something went wrong.")} onRetry={() => summary.refetch()} />
         </div>
       ) : (
         <div className={`space-y-5 transition-opacity ${summary.isPlaceholderData ? "opacity-60" : ""}`} aria-busy={loading || summary.isPlaceholderData}>
           {data && <SyncLine sync={data.sync} />}
+          {data?.sync.configured && <OnlineStrip company={period.company} onOpen={() => url.set({ view: "online" })} />}
           <RideTiles summary={data} loading={loading} />
 
           {view === "drivers" ? (

@@ -7,6 +7,7 @@ import { AccessDenied } from "@/components/dashboard/access-denied";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon, SearchInput } from "@/components/dashboard/screen-kit";
 import { Avatar, DriverLink } from "@/components/people/people-parts";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import {
   addDays,
   DateRangePicker,
@@ -19,10 +20,11 @@ import {
   type DatePreset,
 } from "@/components/ui/date-range-picker";
 import { ApiError } from "@/lib/api/browser";
-import { getLeaderboard, type Leaderboard, type LeaderboardEntry, type LeaderboardMetric } from "@/lib/api/leaderboard";
+import { getLeaderboard, type Leaderboard, type LeaderboardEntry, type LeaderboardMetric, type LeaderboardSource } from "@/lib/api/leaderboard";
 import { downloadBlob, toCsv, type Cell } from "@/lib/export/spreadsheet";
 import { formatDateTime, formatRelative, fullName, naira } from "@/lib/format";
 import { useUrlState } from "@/lib/hooks/use-url-state";
+import { CompanyPicker, companyFromParam } from "@/components/bolt-variance/companies";
 import { CACHE } from "@/lib/query/cache";
 import { queryKeys } from "@/lib/query/keys";
 import { useCurrentUser } from "@/lib/query/user";
@@ -42,7 +44,9 @@ interface MetricConfig {
 const count = new Intl.NumberFormat("en-NG");
 const hoursFormat = new Intl.NumberFormat("en-NG", { maximumFractionDigits: 1 });
 
-const METRICS: Record<LeaderboardMetric, MetricConfig> = {
+type Metrics = Record<LeaderboardMetric, MetricConfig>;
+
+const METRICS: Metrics = {
   PAYMENTS: {
     label: "DVA payments",
     short: "Payments",
@@ -69,7 +73,58 @@ const METRICS: Record<LeaderboardMetric, MetricConfig> = {
   },
 };
 
+/** The same three rankings, worded for Bolt rides (payments become rides, naira becomes fares). */
+const BOLT_METRICS: Metrics = {
+  PAYMENTS: {
+    label: "Bolt rides",
+    short: "Rides",
+    phrase: "number of finished Bolt rides",
+    hint: "Finished Bolt rides in the period",
+    value: (entry) => entry.payment_count,
+    format: (value) => count.format(value),
+  },
+  TOTAL_EARNED: {
+    label: "Fares",
+    short: "Fares",
+    phrase: "fares",
+    hint: "Fares of the driver's finished Bolt rides",
+    value: (entry) => entry.total_earned,
+    format: (value) => naira(value),
+  },
+  EARNINGS_PER_HOUR: {
+    label: "Fares / hour",
+    short: "Per hour",
+    phrase: "fares per hour",
+    hint: "Fares on shift days ÷ hours on shift (pick-up start to drop-off submit)",
+    value: (entry) => entry.earnings_per_hour,
+    format: (value) => `${naira(value)}/h`,
+  },
+};
+
 const METRIC_ORDER: LeaderboardMetric[] = ["PAYMENTS", "TOTAL_EARNED", "EARNINGS_PER_HOUR"];
+
+interface SourceConfig {
+  label: string;
+  /** What one "payment" is, for headings and empty states. */
+  unit: { one: string; many: string };
+  /** Shown under the source picker. */
+  hint: string;
+}
+
+const SOURCES: Record<LeaderboardSource, SourceConfig> = {
+  DVA: { label: "DVA payments", unit: { one: "payment", many: "payments" }, hint: "Transfers drivers paid into their DVA." },
+  BOLT_ALL: { label: "Bolt · all rides", unit: { one: "ride", many: "rides" }, hint: "Every finished Bolt ride, however the rider paid." },
+  BOLT_APP: { label: "Bolt · paid in the app", unit: { one: "ride", many: "rides" }, hint: "Bolt rides the rider paid in the Bolt app (card, wallet or business)." },
+  BOLT_CASH: { label: "Bolt · cash rides", unit: { one: "ride", many: "rides" }, hint: "Bolt rides paid in cash, which drivers owe through their DVA." },
+  BOLT_TERMINAL: { label: "Bolt · card terminal", unit: { one: "ride", many: "rides" }, hint: "Bolt rides paid on a card terminal." },
+};
+const SOURCE_ORDER: LeaderboardSource[] = ["DVA", "BOLT_ALL", "BOLT_APP", "BOLT_CASH", "BOLT_TERMINAL"];
+
+function isSource(value: string): value is LeaderboardSource {
+  return (SOURCE_ORDER as string[]).includes(value);
+}
+
+const metricsFor = (source: LeaderboardSource) => (source === "DVA" ? METRICS : BOLT_METRICS);
 
 function isMetric(value: string): value is LeaderboardMetric {
   return (METRIC_ORDER as string[]).includes(value);
@@ -269,8 +324,8 @@ function hours(value: number) {
 
 // ---------------------------------------------------------------- podium
 
-function Podium({ entries, metric }: { entries: LeaderboardEntry[]; metric: LeaderboardMetric }) {
-  const config = METRICS[metric];
+function Podium({ entries, metric, metrics }: { entries: LeaderboardEntry[]; metric: LeaderboardMetric; metrics: Metrics }) {
+  const config = metrics[metric];
   // Visual order on wider screens: 2nd, 1st, 3rd. On phones, a plain 1-2-3 stack.
   const placement = ["sm:order-2 sm:-translate-y-3", "sm:order-1", "sm:order-3"];
   return (
@@ -313,18 +368,18 @@ function Podium({ entries, metric }: { entries: LeaderboardEntry[]; metric: Lead
 
 const GRID = "lg:grid-cols-[4.5rem_minmax(12rem,1.6fr)_repeat(3,minmax(7rem,1fr))_minmax(6rem,0.8fr)_minmax(5.5rem,0.7fr)]";
 
-function SortHeader({ metric, active, onSelect, className = "" }: { metric: LeaderboardMetric; active: boolean; onSelect: (metric: LeaderboardMetric) => void; className?: string }) {
+function SortHeader({ metric, metrics, active, onSelect, className = "" }: { metric: LeaderboardMetric; metrics: Metrics; active: boolean; onSelect: (metric: LeaderboardMetric) => void; className?: string }) {
   return (
     <button
       type="button"
       onClick={() => onSelect(metric)}
       aria-pressed={active}
-      title={METRICS[metric].hint}
+      title={metrics[metric].hint}
       className={`inline-flex items-center justify-end gap-1 rounded-md text-right uppercase tracking-wide transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand ${
         active ? "text-brand" : ""
       } ${className}`}
     >
-      {METRICS[metric].short}
+      {metrics[metric].short}
       <Icon name="arrowDown" className={`size-3 ${active ? "opacity-100" : "opacity-0"}`} />
     </button>
   );
@@ -343,8 +398,8 @@ function MetricCell({ active, value, max, children }: { active: boolean; value: 
   );
 }
 
-function RankingRow({ entry, metric, max }: { entry: LeaderboardEntry; metric: LeaderboardMetric; max: number }) {
-  const config = METRICS[metric];
+function RankingRow({ entry, metric, metrics, bolt, max }: { entry: LeaderboardEntry; metric: LeaderboardMetric; metrics: Metrics; bolt: boolean; max: number }) {
+  const config = metrics[metric];
   const value = config.value(entry);
   return (
     <li className={`group px-4 py-3.5 transition hover:bg-subtle/50 lg:grid lg:items-center lg:gap-4 lg:px-5 ${GRID}`}>
@@ -368,7 +423,7 @@ function RankingRow({ entry, metric, max }: { entry: LeaderboardEntry; metric: L
           <p className="truncate text-xs text-muted">
             {entry.vehicle_plate_number ?? "No vehicle"}
             {entry.last_payment_at && (
-              <span title={formatDateTime(entry.last_payment_at)}> · paid {formatRelative(entry.last_payment_at).toLowerCase()}</span>
+              <span title={formatDateTime(entry.last_payment_at)}> · {bolt ? "last ride" : "paid"} {formatRelative(entry.last_payment_at).toLowerCase()}</span>
             )}
           </p>
         </div>
@@ -383,11 +438,11 @@ function RankingRow({ entry, metric, max }: { entry: LeaderboardEntry; metric: L
         <ShareBar value={value} max={max} />
         <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs min-[420px]:grid-cols-4">
           {METRIC_ORDER.filter((m) => m !== metric).map((m) => {
-            const other = METRICS[m].value(entry);
+            const other = metrics[m].value(entry);
             return (
               <div key={m} className="min-w-0">
-                <dt className="text-muted">{METRICS[m].short}</dt>
-                <dd className="truncate font-medium tabular-nums">{other === null ? "–" : METRICS[m].format(other)}</dd>
+                <dt className="text-muted">{metrics[m].short}</dt>
+                <dd className="truncate font-medium tabular-nums">{other === null ? "–" : metrics[m].format(other)}</dd>
               </div>
             );
           })}
@@ -450,7 +505,10 @@ function RankingSkeleton() {
 // ---------------------------------------------------------------- export
 
 function exportBoard(board: Leaderboard) {
-  const header = ["Rank", "Previous rank", "Driver", "Username", "Vehicle", "DVA payments", "Total earned (NGN)", "Average payment (NGN)", "Hours on shift", "Shifts", "Earnings per hour (NGN)", "Active days", "Last payment"];
+  const bolt = board.source !== "DVA";
+  const header = bolt
+    ? ["Rank", "Previous rank", "Driver", "Username", "Vehicle", "Bolt rides", "Fares (NGN)", "Average fare (NGN)", "Hours on shift", "Shifts", "Fares per hour (NGN)", "Active days", "Last ride"]
+    : ["Rank", "Previous rank", "Driver", "Username", "Vehicle", "DVA payments", "Total earned (NGN)", "Average payment (NGN)", "Hours on shift", "Shifts", "Earnings per hour (NGN)", "Active days", "Last payment"];
   const rows: Cell[][] = board.entries.map((entry) => [
     { kind: "number", value: entry.rank, format: "integer" },
     { kind: "number", value: entry.previous_rank, format: "integer" },
@@ -466,7 +524,8 @@ function exportBoard(board: Leaderboard) {
     { kind: "number", value: entry.active_days, format: "integer" },
     { kind: "date", value: entry.last_payment_at },
   ]);
-  const name = `leaderboard-${board.metric.toLowerCase().replace(/_/g, "-")}-${board.date_from}-to-${board.date_to}.csv`;
+  const slug = (text: string) => text.toLowerCase().replace(/_/g, "-");
+  const name = `leaderboard-${slug(board.source)}-${slug(board.metric)}${board.company_id ? `-company-${board.company_id}` : ""}-${board.date_from}-to-${board.date_to}.csv`;
   downloadBlob(toCsv({ name: "Leaderboard", header, rows }), name);
 }
 
@@ -480,6 +539,12 @@ export function LeaderboardPage() {
   const today = lagosToday();
   const metricParam = url.get("metric");
   const metric: LeaderboardMetric = isMetric(metricParam) ? metricParam : "PAYMENTS";
+  const sourceParam = url.get("source");
+  const source: LeaderboardSource = isSource(sourceParam) ? sourceParam : "DVA";
+  const company = companyFromParam(url.get("company"));
+  const bolt = source !== "DVA";
+  const metrics = metricsFor(source);
+  const unit = SOURCES[source].unit;
   // The period lives in the URL (?from=&to=) so it survives reloads and can be shared. Default: this week.
   const fromParam = url.get("from");
   const toParam = url.get("to");
@@ -492,7 +557,7 @@ export function LeaderboardPage() {
   const next = stepPeriod(dateFrom, dateTo, 1, today);
 
   const canView = user.user_type !== "DRIVER";
-  const filters = { metric, dateFrom, dateTo };
+  const filters = { metric, dateFrom, dateTo, source, company };
   const query = useQuery({
     queryKey: queryKeys.leaderboard.board(filters),
     queryFn: ({ signal }) => getLeaderboard(filters, signal),
@@ -516,7 +581,7 @@ export function LeaderboardPage() {
   if (!canView) return <AccessDenied />;
   if (query.error instanceof ApiError && query.error.status === 403) return <AccessDenied />;
 
-  const config = METRICS[metric];
+  const config = metrics[metric];
   const max = Math.max(0, ...entries.map((entry) => config.value(entry) ?? 0));
   const podium = entries.filter((entry) => entry.rank !== null).slice(0, 3);
   const unranked = entries.filter((entry) => entry.rank === null).length;
@@ -539,7 +604,7 @@ export function LeaderboardPage() {
         showBackLink={false}
         icon="trophy"
         title="Driver leaderboard"
-        description="Who is bringing in the most over any day, week, month or range: ranked by DVA payments, total earned, or earnings per hour on shift."
+        description="Who is bringing in the most over any day, week, month or range: ranked by DVA payments or Bolt rides, total earned, or earnings per hour on shift."
         actions={
           <Button variant="secondary" disabled={!board || entries.length === 0} onClick={() => board && exportBoard(board)}>
             <Icon name="download" className="size-4" />
@@ -559,14 +624,14 @@ export function LeaderboardPage() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                title={METRICS[key].hint}
+                title={metrics[key].hint}
                 onClick={() => setMetric(key)}
                 className={`min-w-0 truncate rounded-lg px-3 py-2 text-sm font-medium transition pointer-coarse:py-2.5 focus-visible:outline-2 focus-visible:outline-brand lg:px-4 ${
                   active ? "bg-surface text-foreground shadow-card" : "text-muted hover:text-foreground"
                 }`}
               >
-                <span className="sm:hidden">{METRICS[key].short}</span>
-                <span className="hidden sm:inline">{METRICS[key].label}</span>
+                <span className="sm:hidden">{metrics[key].short}</span>
+                <span className="hidden sm:inline">{metrics[key].label}</span>
               </button>
             );
           })}
@@ -615,6 +680,32 @@ export function LeaderboardPage() {
         </div>
       </div>
 
+      <div className="-mt-2 mb-5 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="sm:w-64">
+          <Select
+            label="Numbers from"
+            hideLabel
+            value={source}
+            onChange={(event) => url.set({ source: event.target.value === "DVA" ? null : event.target.value })}
+          >
+            {SOURCE_ORDER.map((key) => (
+              <option key={key} value={key}>
+                {SOURCES[key].label}
+                {key === "DVA" ? " (default)" : ""}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <CompanyPicker value={company} onChange={(next) => url.set({ company: next === undefined ? null : String(next) })} className="sm:w-60" />
+        <p className="flex min-w-0 items-start gap-1.5 text-xs text-muted sm:ml-1">
+          <Icon name="info" className="mt-px size-3.5 shrink-0" />
+          <span>
+            {SOURCES[source].hint}
+            {bolt ? " Only drivers linked to a Bolt account are ranked." : ""}
+          </span>
+        </p>
+      </div>
+
       {query.isError && !board ? (
         <div className="rounded-2xl border border-border bg-surface shadow-card">
           <ErrorState message={query.error instanceof Error ? query.error.message : "Something went wrong."} onRetry={() => query.refetch()} />
@@ -623,10 +714,10 @@ export function LeaderboardPage() {
         <div className={`space-y-5 transition-opacity ${stale ? "opacity-60" : ""}`} aria-busy={loading || stale}>
           {/* Fleet totals for the period */}
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <StatCard label="DVA payments" value={count.format(totals?.payment_count ?? 0)} loading={loading}>
+            <StatCard label={bolt ? "Bolt rides" : "DVA payments"} value={count.format(totals?.payment_count ?? 0)} loading={loading}>
               {totals && <Trend current={totals.payment_count} previous={totals.previous_payment_count} compareTo={compareTo} />}
             </StatCard>
-            <StatCard label="Total earned" value={naira(totals?.total_earned ?? 0)} loading={loading}>
+            <StatCard label={bolt ? "Fares" : "Total earned"} value={naira(totals?.total_earned ?? 0)} loading={loading}>
               {totals && <Trend current={totals.total_earned} previous={totals.previous_total_earned} compareTo={compareTo} />}
             </StatCard>
             <StatCard
@@ -636,8 +727,8 @@ export function LeaderboardPage() {
             >
               <p className="mt-1 text-xs text-muted">{hours(totals?.hours_worked ?? 0)} on shift</p>
             </StatCard>
-            <StatCard label="No payments" value={count.format(totals?.drivers_without_payments ?? 0)} loading={loading}>
-              <p className="mt-1 text-xs text-muted">Active drivers, nothing received</p>
+            <StatCard label={bolt ? "No rides" : "No payments"} value={count.format(totals?.drivers_without_payments ?? 0)} loading={loading}>
+              <p className="mt-1 text-xs text-muted">{bolt ? "Active drivers with no matching Bolt rides" : "Active drivers, nothing received"}</p>
             </StatCard>
           </div>
 
@@ -653,12 +744,14 @@ export function LeaderboardPage() {
                   </Button>
                 }
               >
-                Drivers appear here once a transfer lands in their DVA or they complete a pick-up and drop-off.
+                {bolt
+                  ? `Drivers appear here once they finish ${unit.many} on Bolt that match this filter, or complete a pick-up and drop-off.`
+                  : "Drivers appear here once a transfer lands in their DVA or they complete a pick-up and drop-off."}
               </EmptyState>
             </div>
           ) : (
             <>
-              {!loading && podium.length > 0 && <Podium entries={podium} metric={metric} />}
+              {!loading && podium.length > 0 && <Podium entries={podium} metric={metric} metrics={metrics} />}
 
               <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
                 <header className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between lg:px-5">
@@ -679,11 +772,11 @@ export function LeaderboardPage() {
                 <div className={`hidden border-b border-border bg-subtle/40 px-5 py-2.5 text-xs font-medium text-muted lg:grid lg:items-center lg:gap-4 ${GRID}`}>
                   <span className="uppercase tracking-wide">Rank</span>
                   <span className="uppercase tracking-wide">Driver</span>
-                  <SortHeader metric="PAYMENTS" active={metric === "PAYMENTS"} onSelect={setMetric} />
-                  <SortHeader metric="TOTAL_EARNED" active={metric === "TOTAL_EARNED"} onSelect={setMetric} />
-                  <SortHeader metric="EARNINGS_PER_HOUR" active={metric === "EARNINGS_PER_HOUR"} onSelect={setMetric} />
+                  <SortHeader metric="PAYMENTS" metrics={metrics} active={metric === "PAYMENTS"} onSelect={setMetric} />
+                  <SortHeader metric="TOTAL_EARNED" metrics={metrics} active={metric === "TOTAL_EARNED"} onSelect={setMetric} />
+                  <SortHeader metric="EARNINGS_PER_HOUR" metrics={metrics} active={metric === "EARNINGS_PER_HOUR"} onSelect={setMetric} />
                   <span className="text-right uppercase tracking-wide">Hours</span>
-                  <span className="text-right uppercase tracking-wide" title="Days with at least one payment">Days</span>
+                  <span className="text-right uppercase tracking-wide" title={`Days with at least one ${unit.one}`}>Days</span>
                 </div>
 
                 {loading ? (
@@ -695,7 +788,7 @@ export function LeaderboardPage() {
                 ) : (
                   <ul className="divide-y divide-border">
                     {visible.map((entry) => (
-                      <RankingRow key={entry.user_id} entry={entry} metric={metric} max={max} />
+                      <RankingRow key={entry.user_id} entry={entry} metric={metric} metrics={metrics} bolt={bolt} max={max} />
                     ))}
                   </ul>
                 )}
@@ -705,7 +798,8 @@ export function LeaderboardPage() {
                 <Icon name="info" className="mt-px size-3.5 shrink-0" />
                 <span>
                   Hours on shift run from the pick-up checklist to the submitted drop-off checklist on the same day, so today&apos;s shift counts once
-                  the driver drops off. Earnings per hour only uses money received on those shift days, and needs at least an hour of shifts. Arrows
+                  the driver drops off. {bolt ? "Fares per hour only uses fares from those shift days" : "Earnings per hour only uses money received on those shift days"}, and needs at least an hour of shifts.
+                  {bolt && " Bolt rides count on the Lagos day they finished."} Arrows
                   and percentages compare with the same number of days just before ({board ? shortRange(board.previous_date_from, board.previous_date_to) : "the period before"}).
                 </span>
               </p>

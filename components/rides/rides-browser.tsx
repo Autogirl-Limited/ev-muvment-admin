@@ -310,7 +310,7 @@ export function RidesBrowser({
   summary,
   title = "Rides",
 }: {
-  range: { dateFrom: string; dateTo: string };
+  range: { dateFrom: string; dateTo: string; company?: number };
   /** Only this driver's rides (their key). */
   driver?: string;
   summary: RideSummary | undefined;
@@ -325,7 +325,7 @@ export function RidesBrowser({
   const term = useDebounced(search).trim();
 
   // Back to page 1 whenever the period or driver changes.
-  const scope = `${range.dateFrom}|${range.dateTo}|${driver ?? ""}`;
+  const scope = `${range.dateFrom}|${range.dateTo}|${range.company ?? ""}|${driver ?? ""}`;
   const [lastScope, setLastScope] = useState(scope);
   if (scope !== lastScope) {
     setLastScope(scope);

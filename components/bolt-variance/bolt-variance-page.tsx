@@ -4,12 +4,15 @@ import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { CompaniesPanel, CompanyPicker, companyFromParam } from "@/components/bolt-variance/companies";
 import { AccessDenied } from "@/components/dashboard/access-denied";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon, SearchInput, type IconName } from "@/components/dashboard/screen-kit";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { addDays, DateRangePicker, lagosToday, type DatePreset } from "@/components/ui/date-range-picker";
 import { Modal, ModalActions } from "@/components/ui/modal";
+import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
 import {
@@ -129,17 +132,86 @@ function Gap({ value, status, className = "" }: { value: number | null; status?:
 
 // ---------------------------------------------------------------- sync bar
 
+const HISTORY_OPTIONS = [
+  { days: 30, label: "The last month" },
+  { days: 90, label: "The last 3 months" },
+  { days: 180, label: "The last 6 months" },
+  { days: 366, label: "The last year" },
+];
+
+/** Asks before calling Bolt, in plain words, with an optional "older rides" choice. */
+function SyncDialog({ open, onClose, sync, pending, error, onConfirm }: {
+  open: boolean;
+  onClose: () => void;
+  sync: SyncState;
+  pending: boolean;
+  error: string | null;
+  onConfirm: (days?: number) => void;
+}) {
+  const [mode, setMode] = useState<"latest" | "history">("latest");
+  const [days, setDays] = useState(30);
+  const choice = (key: "latest" | "history", title: string, body: string) => (
+    <label
+      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${mode === key ? "border-brand bg-brand-soft/50" : "border-border hover:bg-subtle/60"}`}
+    >
+      <input type="radio" name="sync-mode" checked={mode === key} onChange={() => setMode(key)} className="mt-1 size-4 accent-[var(--brand)]" />
+      <span className="min-w-0">
+        <span className="block font-medium text-foreground">{title}</span>
+        <span className="block text-xs">{body}</span>
+      </span>
+    </label>
+  );
+
+  return (
+    <ConfirmDialog
+      open={open}
+      onClose={onClose}
+      onConfirm={() => onConfirm(mode === "history" ? days : undefined)}
+      title="Get the latest rides from Bolt?"
+      confirmLabel="Yes, sync now"
+      tone="primary"
+      loading={pending}
+      error={error}
+    >
+      <p>
+        We&apos;ll connect to Bolt and copy over any new or updated rides, then refresh the figures on this page. Nothing is changed on Bolt, and no money moves.
+      </p>
+      <div className="space-y-2" role="radiogroup" aria-label="What to fetch">
+        {choice(
+          "latest",
+          "Just the latest rides",
+          sync.last_success_at
+            ? `Recommended. Picks up what's new since the last sync (${formatRelative(sync.last_success_at)}). Takes a minute or two.`
+            : "Recommended. Picks up the most recent rides. Takes a minute or two.",
+        )}
+        {choice("history", "Also fetch older rides", "Use this if past days look incomplete. It takes longer the further back you go.")}
+        {mode === "history" && (
+          <div className="pl-7">
+            <Select label="How far back" value={String(days)} onChange={(event) => setDays(Number(event.target.value))}>
+              {HISTORY_OPTIONS.map((option) => (
+                <option key={option.days} value={String(option.days)}>{option.label}</option>
+              ))}
+            </Select>
+          </div>
+        )}
+      </div>
+      <p className="text-xs">It runs in the background, so you can keep working. Rides also sync on their own every {sync.interval_minutes} minutes.</p>
+    </ConfirmDialog>
+  );
+}
+
 function SyncBar({ sync, canSync, onSynced }: { sync: SyncState; canSync: boolean; onSynced: () => void }) {
   const toast = useToast();
+  const [confirming, setConfirming] = useState(false);
   const running = sync.last_run?.status === "RUNNING";
   const failed = sync.last_run?.status === "FAILED";
   const run = useMutation({
-    mutationFn: () => startSync(),
+    mutationFn: (days?: number) => startSync(days),
     onSuccess: () => {
-      toast.success("Syncing with Bolt. Figures refresh when it finishes.");
+      setConfirming(false);
+      toast.success("Sync started. The figures will refresh on their own when it's done.");
       onSynced();
     },
-    onError: (error) => toast.error(errorMessage(error, "Couldn't start a sync.")),
   });
 
   if (!sync.configured) {
@@ -183,10 +255,20 @@ function SyncBar({ sync, canSync, onSynced }: { sync: SyncState; canSync: boolea
         </div>
       </div>
       {canSync && (
-        <Button variant="secondary" loading={run.isPending} disabled={running} onClick={() => run.mutate()} className="shrink-0">
+        <Button variant="secondary" disabled={running} onClick={() => { run.reset(); setConfirming(true); }} className="shrink-0">
           <Icon name="refresh" className={`size-4 ${running ? "animate-spin" : ""}`} />
           {running ? "Syncing" : "Sync now"}
         </Button>
+      )}
+      {confirming && (
+        <SyncDialog
+          open
+          onClose={() => setConfirming(false)}
+          sync={sync}
+          pending={run.isPending}
+          error={run.error ? errorMessage(run.error, "We couldn't start the sync. Please try again in a minute.") : null}
+          onConfirm={(days) => run.mutate(days)}
+        />
       )}
     </div>
   );
@@ -605,7 +687,9 @@ export function BoltVariancePage() {
 
   const today = lagosToday();
   const yesterday = addDays(today, -1);
-  const view = url.get("view") === "drivers" ? "drivers" : "variance";
+  const viewParam = url.get("view");
+  const view = viewParam === "drivers" || viewParam === "companies" ? viewParam : "variance";
+  const company = companyFromParam(url.get("company"));
   const statusParam = url.get("status");
   const status = (FILTERS.some((f) => f.key === statusParam) ? statusParam : "ALL") as "ALL" | VarianceStatus;
   const fromParam = url.get("from");
@@ -613,7 +697,7 @@ export function BoltVariancePage() {
   const valid = isDate(fromParam) && isDate(toParam) && fromParam <= toParam && toParam <= today && spanDays(fromParam, toParam) <= MAX_RANGE_DAYS;
   const dateFrom = valid ? fromParam : yesterday;
   const dateTo = valid ? toParam : yesterday;
-  const range = { dateFrom, dateTo };
+  const range = { dateFrom, dateTo, company };
   const span = spanDays(dateFrom, dateTo);
 
   const query = useQuery({
@@ -689,8 +773,8 @@ export function BoltVariancePage() {
         }
       />
 
-      <div role="tablist" aria-label="View" className="mb-5 grid w-full grid-cols-2 gap-1 rounded-xl border border-border bg-subtle/60 p-1 sm:inline-grid sm:w-auto">
-        {(["variance", "drivers"] as const).map((key) => (
+      <div role="tablist" aria-label="View" className="mb-5 grid w-full grid-cols-3 gap-1 rounded-xl border border-border bg-subtle/60 p-1 sm:inline-grid sm:w-auto">
+        {(["variance", "drivers", "companies"] as const).map((key) => (
           <button
             key={key}
             type="button"
@@ -699,12 +783,14 @@ export function BoltVariancePage() {
             onClick={() => url.set({ view: key === "variance" ? null : key })}
             className={`rounded-lg px-4 py-2 text-sm font-medium transition pointer-coarse:py-2.5 ${view === key ? "bg-surface text-foreground shadow-card" : "text-muted hover:text-foreground"}`}
           >
-            {key === "variance" ? "Variance" : "Bolt drivers"}
+            {key === "variance" ? "Variance" : key === "drivers" ? "Bolt drivers" : "Companies"}
           </button>
         ))}
       </div>
 
-      {view === "drivers" ? (
+      {view === "companies" ? (
+        <CompaniesPanel isAdmin={isAdmin} />
+      ) : view === "drivers" ? (
         <BoltDriversTab isAdmin={isAdmin} />
       ) : query.isError && !report ? (
         <div className="rounded-2xl border border-border bg-surface shadow-card">
@@ -714,7 +800,8 @@ export function BoltVariancePage() {
         <div className="space-y-5">
           {report && <SyncBar sync={report.sync} canSync={isAdmin} onSynced={refresh} />}
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               aria-label="Previous period"
@@ -743,6 +830,8 @@ export function BoltVariancePage() {
             >
               <Icon name="arrowRight" className="size-4" />
             </button>
+          </div>
+            <CompanyPicker value={company} onChange={(next) => url.set({ company: next === undefined ? null : String(next) })} className="sm:w-64" />
           </div>
 
           {report?.stale_warning && report.sync.configured && (

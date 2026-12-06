@@ -18,6 +18,7 @@ import { lagosToday } from "@/components/ui/date-range-picker";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
 import { getVehicle } from "@/lib/api/configuration";
@@ -175,14 +176,20 @@ export function DriverDetailPage({ id }: { id: string }) {
   });
 
   const paystackEnabled = usePaystackAccountsEnabled();
+  // Which bank account the admin is about to request ("DEFAULT" = the main one), awaiting their confirmation.
+  const [bankConfirm, setBankConfirm] = useState<PaymentProvider | "DEFAULT" | null>(null);
   const recreateBank = useMutation({
     mutationFn: (provider?: PaymentProvider) => resyncDriverDva(id, provider),
     onSuccess: (account) => {
+      setBankConfirm(null);
       queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
       toast.success(`${PAYMENT_PROVIDER_LABELS[account.provider] ?? "Bank"} account created.`);
     },
-    onError: (error) => toast.error(error instanceof ApiError ? error.message : "Couldn't create the bank account. Try again."),
   });
+  const askBank = (provider: PaymentProvider | "DEFAULT") => {
+    recreateBank.reset();
+    setBankConfirm(provider);
+  };
 
   if (!isAdmin) return <AccessDenied />;
 
@@ -346,19 +353,35 @@ export function DriverDetailPage({ id }: { id: string }) {
                   </div>
                 ))}
                 {paystackEnabled && !hasPaystack && (
-                  <Button variant="secondary" onClick={() => recreateBank.mutate("PAYSTACK")} loading={recreateBank.isPending}>
+                  <Button variant="secondary" onClick={() => askBank("PAYSTACK")}>
                     <Icon name="refresh" className="size-4" />Add extra Wema Bank account
                   </Button>
                 )}
               </div>
             ) : (
               <div className="p-2">
-                <EmptyState icon="bank" title="No bank account" action={<Button onClick={() => recreateBank.mutate()} loading={recreateBank.isPending}><Icon name="refresh" className="size-4" />Create bank account</Button>}>
+                <EmptyState icon="bank" title="No bank account" action={<Button onClick={() => askBank("DEFAULT")}><Icon name="refresh" className="size-4" />Create bank account</Button>}>
                   This driver can&apos;t receive bank transfers yet. Create one to give them an account number to share.
                 </EmptyState>
               </div>
             )}
             <DriverKycRow userId={id} />
+            <ConfirmDialog
+              open={bankConfirm !== null}
+              onClose={() => setBankConfirm(null)}
+              onConfirm={() => recreateBank.mutate(bankConfirm === "DEFAULT" || bankConfirm === null ? undefined : bankConfirm)}
+              title={bankConfirm === "PAYSTACK" ? "Add an extra Wema Bank account?" : "Create a bank account for this driver?"}
+              confirmLabel={bankConfirm === "PAYSTACK" ? "Yes, add account" : "Yes, create account"}
+              tone="primary"
+              loading={recreateBank.isPending}
+              error={recreateBank.error ? (recreateBank.error instanceof ApiError ? recreateBank.error.message : "The bank didn't respond just now. Please try again in a minute.") : null}
+            >
+              <p>
+                We&apos;ll ask our banking partner to open {bankConfirm === "PAYSTACK" ? "an extra Wema Bank account" : "a bank account"} in this driver&apos;s name. It
+                usually takes a few seconds.
+              </p>
+              <p>Once it&apos;s ready, the account number shows here and the driver can share it to receive transfers. No money is moved.</p>
+            </ConfirmDialog>
           </Card>
 
           {/* Recent transfers */}
