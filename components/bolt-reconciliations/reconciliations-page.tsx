@@ -50,7 +50,7 @@ export function BoltReconciliationsPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const url = useUrlState();
-  const { download, pendingId } = useReportDownload();
+  const { download, pendingId, dialog: downloadDialog } = useReportDownload();
   const [uploading, setUploading] = useState<{ file: File | null } | null>(null);
   const [dropping, setDropping] = useState(false);
 
@@ -111,6 +111,7 @@ export function BoltReconciliationsPage() {
 
   return (
     <div {...dropProps} className="relative">
+      {downloadDialog}
       {dropping && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-brand/10 p-6 backdrop-blur-[1px]">
           <div className="rounded-2xl border-2 border-dashed border-brand bg-surface px-8 py-6 text-center shadow-card">
@@ -208,7 +209,7 @@ export function BoltReconciliationsPage() {
                         <span className="size-4 animate-spin rounded-full border-2 border-muted border-t-transparent" />
                       </span>
                     ) : (
-                      <IconButton label={`Download ${report.file.file_name}`} icon="download" onClick={() => download(report.id)} />
+                      <IconButton label={`Download ${report.file.file_name}`} icon="download" onClick={() => download(report.id, report.file.file_name)} />
                     )}
                   </div>
                 </li>

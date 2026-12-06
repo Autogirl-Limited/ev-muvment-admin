@@ -10,6 +10,7 @@ import { reachCount, ReportRecipientsCard } from "@/components/configurations/re
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { downloadConfirm, useConfirm } from "@/components/ui/use-confirm";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
@@ -165,10 +166,10 @@ function SendCard({ overview, onSent }: { overview: DailyReportOverview; onSent:
     },
   });
 
+  const { confirm, dialog } = useConfirm();
   const download = useMutation({
     mutationFn: () => downloadDailyReport(day),
     onSuccess: ({ blob, fileName }) => downloadBlob(blob, fileName),
-    onError: (error) => toast.error(errorMessage(error, "The file couldn't be downloaded. Please try again.")),
   });
 
   return (
@@ -191,7 +192,7 @@ function SendCard({ overview, onSent }: { overview: DailyReportOverview; onSent:
       </div>
 
       <div className="mt-4 grid gap-2">
-        <Button variant="secondary" fullWidth loading={download.isPending} onClick={() => download.mutate()}>
+        <Button variant="secondary" fullWidth loading={download.isPending} onClick={() => confirm(downloadConfirm({ format: "xlsx", what: <>the DVA payments report for <strong className="text-foreground">{dayLabel(day)}</strong></>, action: () => download.mutateAsync() }))}>
           <Icon name="download" className="size-4" />
           Download Excel
         </Button>
@@ -200,7 +201,19 @@ function SendCard({ overview, onSent }: { overview: DailyReportOverview; onSent:
           fullWidth
           loading={send.isPending && send.variables === "ME"}
           disabled={send.isPending || !user.email}
-          onClick={() => send.mutate("ME")}
+          onClick={() =>
+            confirm({
+              title: "Email yourself a preview?",
+              confirmLabel: "Yes, send preview",
+              tone: "primary",
+              body: (
+                <p>
+                  We&apos;ll email the daily payment report for <strong className="text-foreground">{dayLabel(day)}</strong> to{" "}
+                  <strong className="text-foreground">{user.email}</strong> only. Nobody else gets it.
+                </p>
+              ),
+            }).then((ok) => ok && send.mutate("ME"))
+          }
           title={user.email ? undefined : "Your account has no email address"}
         >
           <Icon name="mail" className="size-4" />
@@ -217,6 +230,7 @@ function SendCard({ overview, onSent }: { overview: DailyReportOverview; onSent:
         </Button>
       </div>
 
+      {dialog}
       <ConfirmDialog
         open={confirmGroup}
         onClose={() => setConfirmGroup(false)}

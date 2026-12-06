@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { EmailOtpSetup, TotpSetup, useSubmit } from "@/components/security/two-factor-setup";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { Modal, ModalActions } from "@/components/ui/modal";
 import { PasswordField } from "@/components/ui/password-field";
 import { useToast } from "@/components/ui/toast";
@@ -160,10 +161,12 @@ function PreferredMethodPicker({
 }) {
   const toast = useToast();
   const setPreferred = useSetPreferredTwoFactorMethod();
+  const { confirm, dialog } = useConfirm();
 
   return (
     <fieldset className="rounded-xl border border-border bg-surface p-5" disabled={setPreferred.isPending}>
       <legend className="sr-only">Preferred sign-in method</legend>
+      {dialog}
       <h3 className="font-medium">Ask me first for</h3>
       <p className="mt-1 text-sm text-muted">
         Used first each time you sign in. You can still switch to your other method on the sign-in screen.
@@ -184,10 +187,18 @@ function PreferredMethodPicker({
                 className="size-4 accent-brand"
                 checked={checked}
                 onChange={() =>
-                  setPreferred.mutate(item.method, {
-                    onSuccess: () => toast.success(`${item.label} will be asked for first.`),
-                    onError: (error) => toast.error(error.message),
-                  })
+                  confirm({
+                    title: `Ask for ${item.label} first?`,
+                    confirmLabel: "Yes, use this first",
+                    tone: "primary",
+                    body: <p>Next time you sign in, we&apos;ll ask for {item.label} first. You can still pick your other method on the sign-in screen.</p>,
+                  }).then((ok) =>
+                    ok &&
+                    setPreferred.mutate(item.method, {
+                      onSuccess: () => toast.success(`${item.label} will be asked for first.`),
+                      onError: (error) => toast.error(error.message),
+                    }),
+                  )
                 }
               />
               <span className="font-medium">{item.label}</span>

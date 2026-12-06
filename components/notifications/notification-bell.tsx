@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { Icon } from "@/components/dashboard/screen-kit";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { PriorityBadge, UnreadDot } from "@/components/notifications/notification-parts";
 import { listNotifications } from "@/lib/api/notifications";
 import { formatRelative } from "@/lib/format";
@@ -26,6 +27,7 @@ export function NotificationBell() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const unread = useUnreadNotificationCount();
   const markAll = useMarkAllNotificationsRead();
+  const { confirm, dialog } = useConfirm();
   const count = unread.data ?? 0;
 
   const recent = useQuery({
@@ -77,6 +79,7 @@ export function NotificationBell() {
         )}
       </button>
 
+      {dialog}
       {open && (
         <div className="absolute inset-x-3 top-full z-40 mt-2 animate-pop-in overflow-hidden rounded-xl border border-border bg-surface shadow-card sm:inset-x-auto sm:right-4 sm:w-96 lg:right-6">
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
@@ -84,7 +87,12 @@ export function NotificationBell() {
             <button
               type="button"
               disabled={count === 0 || markAll.isPending}
-              onClick={() => markAll.mutate()}
+              onClick={() => { setOpen(false); confirm({
+      title: "Mark every notification as read?",
+      confirmLabel: "Yes, mark all read",
+      tone: "primary",
+      body: <p>All your unread notifications will be marked as read and the badge will clear. Nothing is deleted, so you can still open them later.</p>,
+    }).then((ok) => ok && markAll.mutate()); }}
               className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium text-brand transition hover:bg-brand-soft disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent"
             >
               <Icon name="checkAll" className="size-4" />

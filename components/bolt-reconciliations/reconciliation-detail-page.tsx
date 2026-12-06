@@ -21,6 +21,7 @@ import { useReportDownload } from "@/components/bolt-reconciliations/use-report-
 import { AccessDenied } from "@/components/dashboard/access-denied";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon, SearchInput, SkeletonRows } from "@/components/dashboard/screen-kit";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/modal";
 import { Pagination } from "@/components/ui/pagination";
@@ -165,7 +166,8 @@ export function BoltReconciliationDetailPage({ id }: { id: string }) {
   const url = useUrlState();
   const search = useSearchState(url, "q");
   const now = useNow(true, 30_000);
-  const { download, pendingId } = useReportDownload();
+  const { download, pendingId, dialog: downloadDialog } = useReportDownload();
+  const { confirm, dialog } = useConfirm();
 
   const isAdmin = user.user_type === "ADMIN";
   const canView = isAdmin || user.user_type === "ACCOUNT_OFFICER";
@@ -336,12 +338,27 @@ export function BoltReconciliationDetailPage({ id }: { id: string }) {
         }
         actions={
           <>
-            <Button variant="secondary" onClick={() => download(report.id)} loading={pendingId === report.id}>
+            <Button variant="secondary" onClick={() => download(report.id, report.file.file_name)} loading={pendingId === report.id}>
               <Icon name="download" className="size-4" />
               Download
             </Button>
             {isAdmin && (
-              <Button variant="secondary" onClick={() => rerun.mutate()} loading={rerun.isPending} title="Check again against bank transfers as it is now">
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  confirm({
+                    title: "Check this report again?",
+                    confirmLabel: "Yes, check again",
+                    tone: "primary",
+                    body: (
+                      <>
+                        <p>We&apos;ll compare every row in this Bolt report with drivers&apos; bank transfers as they are right now.</p>
+                        <p>Shortfalls and matches may change if new payments have come in. The uploaded file isn&apos;t changed.</p>
+                      </>
+                    ),
+                  }).then((ok) => ok && rerun.mutate())
+                }
+                loading={rerun.isPending} title="Check again against bank transfers as it is now">
                 {!rerun.isPending && <Icon name="refresh" className="size-4" />}
                 Re-run
               </Button>
@@ -485,7 +502,18 @@ export function BoltReconciliationDetailPage({ id }: { id: string }) {
             report={report}
             isAdmin={isAdmin}
             onLink={() => startLink(openEntry)}
-            onUnlink={() => link.mutate({ entry: openEntry, userId: null })}
+            onUnlink={() =>
+              confirm({
+                title: "Remove the manual link?",
+                confirmLabel: "Yes, remove link",
+                body: (
+                  <>
+                    <p>This row will no longer be tied to the driver someone picked by hand.</p>
+                    <p>We&apos;ll try to match it automatically again. You can link a driver by hand at any time.</p>
+                  </>
+                ),
+              }).then((ok) => ok && link.mutate({ entry: openEntry, userId: null }))
+            }
             unlinking={link.isPending && link.variables?.userId === null}
           />
         )}
@@ -517,6 +545,8 @@ export function BoltReconciliationDetailPage({ id }: { id: string }) {
         </p>
         <p>To correct a report, uploading a new file for the same day and replacing it is usually better.</p>
       </ConfirmDialog>
+      {downloadDialog}
+      {dialog}
     </div>
   );
 }

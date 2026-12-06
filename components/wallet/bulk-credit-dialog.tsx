@@ -9,6 +9,7 @@ import { Avatar } from "@/components/people/people-parts";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { Modal, ModalActions } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
@@ -212,10 +213,12 @@ export function BulkCreditDialog({ open, onClose }: { open: boolean; onClose: ()
     void run(batch, batch.map((_, i) => i));
   };
 
+  const { confirm, dialog } = useConfirm();
   const retryable = rows.map((row, i) => (row.state === "failed" || row.state === "skipped" ? i : -1)).filter((i) => i >= 0);
 
   return (
     <Modal open={open} onClose={close} title={step === "run" ? (running ? "Sending credit..." : "Bulk credit complete") : "Bulk EV credit"} size="xl" dismissible={!running}>
+      {dialog}
       {step !== "run" && <Stepper step={step} />}
 
       {step === "select" && (
@@ -295,7 +298,25 @@ export function BulkCreditDialog({ open, onClose }: { open: boolean; onClose: ()
         {finished && (
           <>
             {retryable.length > 0 ? (
-              <Button variant="secondary" onClick={() => void run(rows, retryable)}>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  confirm({
+                    title: `Try crediting ${retryable.length} ${retryable.length === 1 ? "driver" : "drivers"} again?`,
+                    confirmLabel: `Yes, send ${naira(retryable.reduce((sum, i) => sum + rows[i].amount, 0))}`,
+                    tone: "primary",
+                    body: (
+                      <>
+                        <p>
+                          We&apos;ll try again to add EV credit for the {retryable.length} {retryable.length === 1 ? "driver" : "drivers"} that didn&apos;t get it, a total of{" "}
+                          <strong className="text-foreground">{naira(retryable.reduce((sum, i) => sum + rows[i].amount, 0))}</strong> from the fleet wallet.
+                        </p>
+                        <p>Drivers who already got their credit aren&apos;t charged again.</p>
+                      </>
+                    ),
+                  }).then((ok) => ok && void run(rows, retryable))
+                }
+              >
                 Retry {retryable.length} unsent
               </Button>
             ) : (

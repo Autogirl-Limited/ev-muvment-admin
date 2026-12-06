@@ -9,6 +9,7 @@ import { AccessDenied } from "@/components/dashboard/access-denied";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon, SearchInput, type IconName } from "@/components/dashboard/screen-kit";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { downloadConfirm, periodWords, useConfirm } from "@/components/ui/use-confirm";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { addDays, DateRangePicker, lagosToday, type DatePreset } from "@/components/ui/date-range-picker";
 import { Modal, ModalActions } from "@/components/ui/modal";
@@ -342,6 +343,7 @@ function LinkDialog({ driver, onClose, onDone }: { driver: { uuid: string; name:
     placeholderData: keepPreviousData,
     ...CACHE.live,
   });
+  const { confirm, dialog } = useConfirm();
   const update = useMutation({
     mutationFn: (input: { action: "LINK"; user_id: string } | { action: "IGNORE" }) => updateBoltDriver(driver.uuid, input),
     onSuccess: (result) => {
@@ -375,7 +377,22 @@ function LinkDialog({ driver, onClose, onDone }: { driver: { uuid: string; name:
                 <button
                   type="button"
                   disabled={update.isPending}
-                  onClick={() => update.mutate({ action: "LINK", user_id: person.user_id })}
+                  onClick={() =>
+                    confirm({
+                      title: `Link ${driver.name} to ${person.name}?`,
+                      confirmLabel: "Yes, link them",
+                      tone: "primary",
+                      body: (
+                        <>
+                          <p>
+                            <strong className="text-foreground">{driver.name}</strong> on Bolt will be treated as our driver{" "}
+                            <strong className="text-foreground">{person.name}</strong> (@{person.username}).
+                          </p>
+                          <p>Their Bolt cash will be compared with what {person.name} pays into their DVA, in the report and the daily email. You can change this later.</p>
+                        </>
+                      ),
+                    }).then((ok) => ok && update.mutate({ action: "LINK", user_id: person.user_id }))
+                  }
                   className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-subtle/60 disabled:opacity-60"
                 >
                   <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">
@@ -397,11 +414,23 @@ function LinkDialog({ driver, onClose, onDone }: { driver: { uuid: string; name:
         )}
       </div>
       <ModalActions>
-        <Button variant="ghost" className="mr-auto" disabled={update.isPending} onClick={() => update.mutate({ action: "IGNORE" })}>
+        <Button variant="ghost" className="mr-auto" disabled={update.isPending} onClick={() =>
+            confirm({
+              title: `Leave ${driver.name} out of the report?`,
+              confirmLabel: "Yes, leave them out",
+              body: (
+                <>
+                  <p>Use this when {driver.name} isn&apos;t one of our drivers, so their Bolt cash isn&apos;t compared with any DVA.</p>
+                  <p>You can link them to a driver later from the Bolt drivers tab.</p>
+                </>
+              ),
+            }).then((ok) => ok && update.mutate({ action: "IGNORE" }))
+          }>
           Not one of our drivers
         </Button>
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
       </ModalActions>
+      {dialog}
     </div>
   );
 }
@@ -570,6 +599,7 @@ function BoltDriversTab({ isAdmin }: { isAdmin: boolean }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"ALL" | "UNLINKED" | "LINKED" | "IGNORED">("ALL");
   const [linking, setLinking] = useState<BoltDriver | null>(null);
+  const { confirm: confirmReset, dialog: resetDialog } = useConfirm();
   const drivers = useQuery({ queryKey: queryKeys.boltVariance.drivers, queryFn: ({ signal }) => listBoltDrivers(signal), ...CACHE.list });
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.boltVariance.all });
   const reset = useMutation({
@@ -595,6 +625,7 @@ function BoltDriversTab({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
+      {resetDialog}
       <div className="flex flex-col gap-3 border-b border-border p-4 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap gap-1.5">
           {(["ALL", "UNLINKED", "LINKED", "IGNORED"] as const).map((key) => (
@@ -654,7 +685,20 @@ function BoltDriversTab({ isAdmin }: { isAdmin: boolean }) {
                       {driver.user ? "Change" : "Link"}
                     </Button>
                     {driver.match_method === "MANUAL" && (
-                      <Button variant="ghost" loading={reset.isPending && reset.variables?.uuid === driver.uuid} onClick={() => reset.mutate(driver)} title="Forget this choice and match by email or phone again">
+                      <Button variant="ghost" loading={reset.isPending && reset.variables?.uuid === driver.uuid} onClick={() =>
+                          confirmReset({
+                            title: "Go back to automatic matching?",
+                            confirmLabel: "Yes, match automatically",
+                            tone: "primary",
+                            body: (
+                              <>
+                                <p>We&apos;ll forget the driver someone picked by hand for <strong className="text-foreground">{driver.name}</strong>.</p>
+                                <p>From now on they&apos;re matched to our drivers by email or phone number, which may leave them unlinked.</p>
+                              </>
+                            ),
+                          }).then((ok) => ok && reset.mutate(driver))
+                        }
+                        title="Forget this choice and match by email or phone again">
                         Auto
                       </Button>
                     )}
@@ -679,7 +723,6 @@ export function BoltVariancePage() {
   const isAdmin = user.user_type === "ADMIN";
   const isStaff = isAdmin || user.user_type === "ACCOUNT_OFFICER" || user.user_type === "RELATIONSHIP_OFFICER";
   const url = useUrlState();
-  const toast = useToast();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<VarianceRow | null>(null);
@@ -720,10 +763,10 @@ export function BoltVariancePage() {
       .filter((row) => !term || [row.name, row.username ?? "", row.phone ?? "", row.vehicle_plate_number ?? ""].some((text) => text.toLowerCase().includes(term)));
   }, [rows, search, status]);
 
+  const { confirm, dialog } = useConfirm();
   const download = useMutation({
     mutationFn: (format: "xlsx" | "csv") => exportVariance({ ...range, format }),
     onSuccess: ({ blob, fileName }) => downloadBlob(blob, fileName),
-    onError: (error) => toast.error(errorMessage(error, "The file couldn't be downloaded.")),
   });
 
   if (!isStaff) return <AccessDenied />;
@@ -761,19 +804,20 @@ export function BoltVariancePage() {
                 <span className="sm:hidden">Email</span>
                 <span className="hidden sm:inline">Email settings</span>
               </Link>
-              <Button variant="secondary" disabled={!report || rows.length === 0} loading={download.isPending && download.variables === "csv"} onClick={() => download.mutate("csv")}>
+              <Button variant="secondary" disabled={!report || rows.length === 0} loading={download.isPending && download.variables === "csv"} onClick={() => confirm(downloadConfirm({ format: "csv", what: <>the Bolt vs DVA report for <strong className="text-foreground">{periodWords(dateFrom, dateTo)}</strong></>, action: () => download.mutateAsync("csv") }))}>
                 CSV
               </Button>
-              <Button disabled={!report || rows.length === 0} loading={download.isPending && download.variables === "xlsx"} onClick={() => download.mutate("xlsx")}>
+              <Button disabled={!report || rows.length === 0} loading={download.isPending && download.variables === "xlsx"} onClick={() => confirm(downloadConfirm({ format: "xlsx", what: <>the Bolt vs DVA report for <strong className="text-foreground">{periodWords(dateFrom, dateTo)}</strong></>, action: () => download.mutateAsync("xlsx") }))}>
                 <Icon name="download" className="size-4" />
                 Excel
               </Button>
-            </>
+{dialog}            </>
           ) : undefined
         }
       />
 
-      <div role="tablist" aria-label="View" className="mb-5 grid w-full grid-cols-3 gap-1 rounded-xl border border-border bg-subtle/60 p-1 sm:inline-grid sm:w-auto">
+      <div className="mb-5 flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
+      <div role="tablist" aria-label="View" className="grid w-full grid-cols-3 gap-1 rounded-xl border border-border bg-subtle/60 p-1 sm:inline-grid sm:w-auto">
         {(["variance", "drivers", "companies"] as const).map((key) => (
           <button
             key={key}
@@ -787,20 +831,8 @@ export function BoltVariancePage() {
           </button>
         ))}
       </div>
-
-      {view === "companies" ? (
-        <CompaniesPanel isAdmin={isAdmin} />
-      ) : view === "drivers" ? (
-        <BoltDriversTab isAdmin={isAdmin} />
-      ) : query.isError && !report ? (
-        <div className="rounded-2xl border border-border bg-surface shadow-card">
-          <ErrorState message={errorMessage(query.error, "Something went wrong.")} onRetry={() => query.refetch()} />
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {report && <SyncBar sync={report.sync} canSync={isAdmin} onSynced={refresh} />}
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        {view === "variance" && (
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end md:ml-auto">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -833,6 +865,21 @@ export function BoltVariancePage() {
           </div>
             <CompanyPicker value={company} onChange={(next) => url.set({ company: next === undefined ? null : String(next) })} className="sm:w-64" />
           </div>
+        )}
+      </div>
+
+      {view === "companies" ? (
+        <CompaniesPanel isAdmin={isAdmin} />
+      ) : view === "drivers" ? (
+        <BoltDriversTab isAdmin={isAdmin} />
+      ) : query.isError && !report ? (
+        <div className="rounded-2xl border border-border bg-surface shadow-card">
+          <ErrorState message={errorMessage(query.error, "Something went wrong.")} onRetry={() => query.refetch()} />
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {report && <SyncBar sync={report.sync} canSync={isAdmin} onSynced={refresh} />}
+
 
           {report?.stale_warning && report.sync.configured && (
             <div className="flex items-start gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">

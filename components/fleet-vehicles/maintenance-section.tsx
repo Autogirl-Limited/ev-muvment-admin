@@ -7,6 +7,7 @@ import { EmptyState, Icon } from "@/components/dashboard/screen-kit";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { downloadConfirm, useConfirm } from "@/components/ui/use-confirm";
 import { Field } from "@/components/ui/field";
 import { Modal, ModalActions } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
@@ -273,6 +274,7 @@ export function MaintenanceSection({
   const [voidReason, setVoidReason] = useState("");
   const [voidError, setVoidError] = useState<string | null>(null);
   const [preview, setPreview] = useState<MaintenanceReceipt | null>(null);
+  const { confirm, dialog } = useConfirm();
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   const history = useQuery({
@@ -384,10 +386,30 @@ export function MaintenanceSection({
               <img src={preview.preview_url} alt={`Receipt ${preview.file_name}`} className="mx-auto max-h-[70dvh] max-w-full rounded-lg object-contain" />
             )}
             <div className="flex justify-end">
-              <a href={preview.download_url} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-medium text-brand-foreground transition hover:brightness-95">
+<Button
+                onClick={() =>
+                  confirm(
+                    downloadConfirm({
+                      format: preview.content_type === "application/pdf" ? "pdf" : "file",
+                      what: <>the receipt <strong className="text-foreground [overflow-wrap:anywhere]">{preview.file_name}</strong></>,
+                      sensitive: false,
+                      action: () => {
+                        const anchor = document.createElement("a");
+                        anchor.href = preview.download_url;
+                        anchor.target = "_blank";
+                        anchor.rel = "noreferrer";
+                        document.body.appendChild(anchor);
+                        anchor.click();
+                        anchor.remove();
+                      },
+                    }),
+                  )
+                }
+              >
                 <Icon name="download" className="size-4" />
                 Download receipt
-              </a>
+              </Button>
+              {dialog}
             </div>
           </div>
         )}

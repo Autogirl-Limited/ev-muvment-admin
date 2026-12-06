@@ -8,6 +8,7 @@ import { MATCH_LABELS, money, StatusBadge, VarianceText } from "@/components/bol
 import { EmptyState, Icon, SearchInput } from "@/components/dashboard/screen-kit";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { ModalActions } from "@/components/ui/modal";
 import type { BoltRow, Reconciliation, ReconciliationEntry } from "@/lib/api/bolt-reconciliations";
 import { listDrivers } from "@/lib/api/staff";
@@ -220,6 +221,7 @@ export function LinkDriverDialog({
   error: string | null;
 }) {
   const [search, setSearch] = useState(() => firstSearch(entry));
+  const { confirm, dialog } = useConfirm();
   const term = useDebounced(search.trim());
   const drivers = useQuery({
     queryKey: queryKeys.users.drivers(term),
@@ -258,6 +260,7 @@ export function LinkDriverDialog({
         </dl>
       </div>
 
+      {dialog}
       <SearchInput value={search} onChange={setSearch} placeholder="Search drivers by name, username, email or phone" label="Search drivers" />
 
       {error && <Alert tone="error">{error}</Alert>}
@@ -295,7 +298,22 @@ export function LinkDriverDialog({
                     variant={current ? "ghost" : "secondary"}
                     disabled={current || pending !== null}
                     loading={pending === driver.id}
-                    onClick={() => onPick({ id: driver.id, name: fullName(driver) })}
+                    onClick={() =>
+                      confirm({
+                        title: `Link this row to ${fullName(driver)}?`,
+                        confirmLabel: "Yes, link driver",
+                        tone: "primary",
+                        body: (
+                          <>
+                            <p>
+                              The Bolt cash on this row ({money(entry.collected_cash)}) will be checked against{" "}
+                              <strong className="text-foreground">{fullName(driver)}</strong>&apos;s bank transfers.
+                            </p>
+                            <p>The whole report is checked again so the totals stay right. You can change the link later.</p>
+                          </>
+                        ),
+                      }).then((ok) => ok && onPick({ id: driver.id, name: fullName(driver) }))
+                    }
                     className="shrink-0"
                   >
                     {current ? "Linked" : "Link"}

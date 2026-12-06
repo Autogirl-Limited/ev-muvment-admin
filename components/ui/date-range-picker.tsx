@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { LAGOS } from "@/lib/format";
@@ -160,6 +160,8 @@ export function DateRangePicker({
   title,
 }: DateRangePickerProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [draftFrom, setDraftFrom] = useState(from);
   const [draftTo, setDraftTo] = useState(to);
@@ -191,10 +193,46 @@ export function DateRangePicker({
     onApply({ from: draftFrom, to: draftTo || draftFrom });
     setOpen(false);
   };
-  const panelAlign = align === "end" ? "sm:left-auto sm:right-0" : "sm:right-auto";
   const presets = presetIds.filter((id) => allowAll || id !== "all");
   const tooLong = Boolean(maxDays && draftFrom && spanDays(draftFrom, draftTo || draftFrom) > maxDays);
   const canApply = (allowAll || Boolean(draftFrom)) && !tooLong;
+
+  // The panel is `fixed` so no page, card or dialog can clip it. Phones get a
+  // bottom sheet (CSS); wider screens get a popover kept inside the window,
+  // opening upwards when there's more room above.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const panel = panelRef.current;
+      const trigger = triggerRef.current;
+      if (!panel || !trigger) return;
+      const viewportWidth = document.documentElement.clientWidth;
+      const viewportHeight = window.innerHeight;
+      if (viewportWidth < 640) {
+        panel.style.cssText = "";
+        return;
+      }
+      const margin = 12;
+      const gap = 8;
+      const rect = trigger.getBoundingClientRect();
+      const width = Math.min(672, viewportWidth - margin * 2);
+      const left = Math.max(margin, Math.min(align === "end" ? rect.right - width : rect.left, viewportWidth - width - margin));
+      const natural = panel.scrollHeight;
+      const below = viewportHeight - rect.bottom - gap - margin;
+      const above = rect.top - gap - margin;
+      const upwards = natural > below && above > below;
+      const room = Math.max(240, upwards ? above : below);
+      const top = upwards ? Math.max(margin, rect.top - gap - Math.min(natural, room)) : rect.bottom + gap;
+      Object.assign(panel.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, maxHeight: `${room}px`, visibility: "visible" });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, align]);
 
   useEffect(() => {
     if (!open) return;
@@ -215,6 +253,7 @@ export function DateRangePicker({
   return (
     <div ref={popoverRef} className={`relative ${className}`}>
       <button
+        ref={triggerRef}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -256,7 +295,15 @@ export function DateRangePicker({
       </button>
 
       {open && (
-        <div role="dialog" aria-label="Choose date range" className={`absolute left-0 right-0 z-20 mt-2 overflow-hidden rounded-xl border border-border bg-surface shadow-card sm:w-[min(42rem,calc(100vw-2rem))] ${panelAlign}`}>
+        <>
+        <div aria-hidden onClick={() => setOpen(false)} className="fixed inset-0 z-50 animate-fade-in bg-black/50 sm:hidden" />
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-label="Choose date range"
+          className="fixed inset-x-0 bottom-0 z-[51] max-h-[88dvh] animate-pop-in overflow-y-auto overscroll-contain rounded-t-2xl border border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-card sm:invisible sm:bottom-auto sm:right-auto sm:rounded-xl sm:pb-0"
+        >
+          <div aria-hidden className="mx-auto mt-2 h-1 w-10 rounded-full bg-border sm:hidden" />
           <div className="grid gap-0 sm:grid-cols-[12rem_minmax(0,1fr)]">
             <div className="border-b border-border bg-subtle/50 p-3 sm:border-b-0 sm:border-r">
               <p className="px-1 text-xs font-semibold uppercase text-muted">Quick ranges</p>
@@ -327,7 +374,7 @@ export function DateRangePicker({
                 })}
               </div>
 
-              <div className="mt-4 flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="sticky bottom-0 -mx-3 -mb-3 mt-4 flex flex-col gap-3 border-t border-border bg-surface px-3 pb-3 pt-3 sm:static sm:mx-0 sm:mb-0 sm:flex-row sm:items-center sm:justify-between sm:px-0 sm:pb-0">
                 <p className={`text-xs ${tooLong ? "text-danger" : "text-muted"}`}>
                   {tooLong ? `Pick ${maxDays} days or fewer` : rangeLabel(draftFrom, draftTo)}
                 </p>
@@ -339,6 +386,7 @@ export function DateRangePicker({
             </div>
           </div>
         </div>
+        </>
       )}
     </div>
   );

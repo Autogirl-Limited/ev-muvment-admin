@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/dashboard/screen-kit";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { Field } from "@/components/ui/field";
 import { ModalActions } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
@@ -31,6 +32,7 @@ function AddNewLocation({ existing, defaultCountryId, onCreated }: { existing: S
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const { confirm, dialog } = useConfirm();
   const [error, setError] = useState<string | null>(null);
 
   const create = useMutation({
@@ -52,7 +54,17 @@ function AddNewLocation({ existing, defaultCountryId, onCreated }: { existing: S
     const duplicate = existing.find((item) => sameName(item.name, clean));
     // Reuse rather than create a look-alike ("lagos" vs "Lagos").
     if (duplicate) return onCreated(duplicate), setOpen(false), setName("");
-    create.mutate(clean);
+    confirm({
+      title: `Add "${clean}" as a new location?`,
+      confirmLabel: "Yes, add it",
+      tone: "primary",
+      body: (
+        <>
+          <p>&ldquo;{clean}&rdquo; is added to the list of locations straight away, so everyone can pick it.</p>
+          <p>It stays on the list even if you don&apos;t finish saving this vehicle. Please check the spelling first.</p>
+        </>
+      ),
+    }).then((ok) => ok && create.mutate(clean));
   };
 
   if (!open) {
@@ -81,6 +93,7 @@ function AddNewLocation({ existing, defaultCountryId, onCreated }: { existing: S
         <Button variant="ghost" onClick={() => { setOpen(false); setName(""); setError(null); }} disabled={create.isPending}>Cancel</Button>
         <Button variant="secondary" onClick={submit} loading={create.isPending}>Add location</Button>
       </div>
+      {dialog}
     </div>
   );
 }
@@ -98,6 +111,7 @@ function AddNew({ noun, makeId, existing, onCreated }: AddNewProps) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const { confirm, dialog } = useConfirm();
   const [error, setError] = useState<string | null>(null);
 
   const create = useMutation({
@@ -121,7 +135,17 @@ function AddNew({ noun, makeId, existing, onCreated }: AddNewProps) {
     const duplicate = existing.find((item) => sameName(item.name, clean));
     // Reuse rather than create a look-alike ("suv" vs "SUV").
     if (duplicate) return onCreated(duplicate.id), setOpen(false), setName("");
-    create.mutate(clean);
+    confirm({
+      title: `Add "${clean}" as a new ${noun}?`,
+      confirmLabel: "Yes, add it",
+      tone: "primary",
+      body: (
+        <>
+          <p>&ldquo;{clean}&rdquo; is added to the list of vehicle {noun}s straight away, so everyone can pick it.</p>
+          <p>It stays on the list even if you don&apos;t finish saving this vehicle. Please check the spelling first.</p>
+        </>
+      ),
+    }).then((ok) => ok && create.mutate(clean));
   };
 
   if (noun === "model" && !makeId) return null;
@@ -151,6 +175,7 @@ function AddNew({ noun, makeId, existing, onCreated }: AddNewProps) {
         <Button variant="ghost" onClick={() => { setOpen(false); setName(""); setError(null); }} disabled={create.isPending}>Cancel</Button>
         <Button variant="secondary" onClick={submit} loading={create.isPending}>Add {noun}</Button>
       </div>
+      {dialog}
     </div>
   );
 }

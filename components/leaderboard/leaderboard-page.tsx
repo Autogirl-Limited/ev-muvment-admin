@@ -7,6 +7,7 @@ import { AccessDenied } from "@/components/dashboard/access-denied";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon, SearchInput } from "@/components/dashboard/screen-kit";
 import { Avatar, DriverLink } from "@/components/people/people-parts";
 import { Button } from "@/components/ui/button";
+import { downloadConfirm, periodWords, useConfirm } from "@/components/ui/use-confirm";
 import { Select } from "@/components/ui/select";
 import {
   addDays,
@@ -535,6 +536,7 @@ export function LeaderboardPage() {
   const user = useCurrentUser();
   const url = useUrlState();
   const [search, setSearch] = useState("");
+  const { confirm, dialog } = useConfirm();
 
   const today = lagosToday();
   const metricParam = url.get("metric");
@@ -606,10 +608,17 @@ export function LeaderboardPage() {
         title="Driver leaderboard"
         description="Who is bringing in the most over any day, week, month or range: ranked by DVA payments or Bolt rides, total earned, or earnings per hour on shift."
         actions={
-          <Button variant="secondary" disabled={!board || entries.length === 0} onClick={() => board && exportBoard(board)}>
-            <Icon name="download" className="size-4" />
-            Export CSV
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              disabled={!board || entries.length === 0}
+              onClick={() => board && confirm(downloadConfirm({ format: "csv", what: <>the leaderboard for <strong className="text-foreground">{periodWords(dateFrom, dateTo)}</strong></>, action: () => exportBoard(board) }))}
+            >
+              <Icon name="download" className="size-4" />
+              Export CSV
+            </Button>
+            {dialog}
+          </>
         }
       />
 

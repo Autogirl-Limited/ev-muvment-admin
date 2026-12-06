@@ -8,6 +8,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AccessDenied } from "@/components/dashboard/access-denied";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { downloadConfirm, periodWords, useConfirm } from "@/components/ui/use-confirm";
 import { DriverLink } from "@/components/people/people-parts";
 import { DateRangePicker, lagosToday } from "@/components/ui/date-range-picker";
 import { Modal } from "@/components/ui/modal";
@@ -241,6 +242,7 @@ export function ChargeSessionsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [driverFinderOpen, setDriverFinderOpen] = useState(false);
+  const { confirm, dialog } = useConfirm();
 
   const isStaff = user.user_type === "ADMIN" || user.user_type === "ACCOUNT_OFFICER" || user.user_type === "RELATIONSHIP_OFFICER";
   const isAdmin = user.user_type === "ADMIN";
@@ -391,7 +393,14 @@ export function ChargeSessionsPage() {
           <div className="grid gap-3 lg:grid-cols-[auto_auto_auto_1fr] lg:items-end">
             {isAdmin && <Button variant="secondary" onClick={() => setDriverFinderOpen(true)}>Find driver</Button>}
             <Button variant="secondary" onClick={() => sessions.refetch()} loading={sessions.isRefetching}>Refresh</Button>
-            <Button variant="secondary" onClick={exportCsv} disabled={!sessions.data?.pagination.total_items}>CSV</Button>
+            <Button
+              variant="secondary"
+              onClick={() => confirm(downloadConfirm({ format: "csv", what: <>the charging sessions that match your filters for <strong className="text-foreground">{periodWords(dateFrom, dateTo)}</strong> (up to 5,000 sessions)</>, action: exportCsv }))}
+              disabled={!sessions.data?.pagination.total_items}
+            >
+              CSV
+            </Button>
+            {dialog}
           </div>
           {invalidRange && <p className="text-sm text-danger">The start date must be before or equal to the end date.</p>}
           {selectedDriverLabel && (

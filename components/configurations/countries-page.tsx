@@ -8,6 +8,7 @@ import { ConfigPageHeader, EmptyState, ErrorState, IconButton, SearchInput, Skel
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field } from "@/components/ui/field";
 import { Modal, ModalActions } from "@/components/ui/modal";
@@ -190,6 +191,7 @@ export function CountriesPage() {
     if (countries.data && url.page > Math.max(1, totalPages)) url.set({ page: 1 });
   }, [countries.data, totalPages, url]);
 
+  const { confirm, dialog } = useConfirm();
   const toggle = useMutation({
     mutationFn: ({ country, is_active }: { country: Country; is_active: boolean }) => updateCountry(country.id, { is_active }),
     onMutate: async ({ country, is_active }) => {
@@ -263,6 +265,7 @@ export function CountriesPage() {
               <span>Active</span>
               <span className="text-right">{isAdmin ? "Actions" : ""}</span>
             </div>
+            {dialog}
             <ul className="divide-y divide-border">
               {items.map((country) => (
                 <li key={country.id} className={`grid items-center gap-x-4 gap-y-2 px-4 py-4 sm:px-6 ${ROW_GRID} ${country.is_active ? "" : "bg-subtle/30"}`}>
@@ -280,7 +283,13 @@ export function CountriesPage() {
                     {isAdmin ? (
                       <Switch
                         checked={country.is_active}
-                        onChange={(is_active) => toggle.mutate({ country, is_active })}
+                        onChange={(is_active) =>
+                          confirm(
+                            is_active
+                              ? { title: `Turn on ${country.name}?`, confirmLabel: "Yes, turn on", tone: "primary", body: <p>Country {country.name} will show up again wherever people pick a country in the app.</p> }
+                              : { title: `Turn off ${country.name}?`, confirmLabel: "Yes, turn off", body: <><p>People won&apos;t be able to pick {country.name} in the app any more.</p><p>Anything already saved with it stays as it is, and you can turn it back on at any time.</p></> },
+                          ).then((ok) => ok && toggle.mutate({ country, is_active }))
+                        }
                         label={`${country.name} is ${country.is_active ? "active" : "inactive"}`}
                       />
                     ) : (

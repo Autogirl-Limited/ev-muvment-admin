@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AccessDenied } from "@/components/dashboard/access-denied";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { Modal, ModalActions } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
@@ -233,7 +234,25 @@ function CredentialSendMenu({
   onSend: (channel: "EMAIL" | "SMS") => void;
 }) {
   const [open, setOpen] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const hasEmail = Boolean(email);
+  const ask = (channel: "EMAIL" | "SMS") => {
+    setOpen(false);
+    confirm({
+      title: channel === "EMAIL" ? "Email new sign-in details?" : "Text new sign-in details?",
+      confirmLabel: channel === "EMAIL" ? "Yes, send email" : "Yes, send SMS",
+      tone: "primary",
+      body: (
+        <>
+          <p>
+            We&apos;ll make a new temporary password and send it with their username to{" "}
+            <strong className="text-foreground">{channel === "EMAIL" ? email : phone}</strong>.
+          </p>
+          <p>Any password sent to them before will stop working.</p>
+        </>
+      ),
+    }).then((ok) => ok && onSend(channel));
+  };
   const hasPhone = Boolean(phone);
 
   return (
@@ -241,15 +260,13 @@ function CredentialSendMenu({
       <Button variant="secondary" disabled={loading || (!hasEmail && !hasPhone)} onClick={() => setOpen((value) => !value)} fullWidth>
         Send Credential
       </Button>
+      {dialog}
       {open && (
         <div className="mt-2 w-full rounded-lg border border-border bg-surface p-2 shadow-card sm:absolute sm:left-0 sm:z-20 sm:w-64">
           <button
             type="button"
             disabled={!hasEmail || loading}
-            onClick={() => {
-              onSend("EMAIL");
-              setOpen(false);
-            }}
+            onClick={() => ask("EMAIL")}
             className="flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span className="mt-0.5 size-2 rounded-full bg-brand" />
@@ -261,10 +278,7 @@ function CredentialSendMenu({
           <button
             type="button"
             disabled={!hasPhone || loading}
-            onClick={() => {
-              onSend("SMS");
-              setOpen(false);
-            }}
+            onClick={() => ask("SMS")}
             className="mt-1 flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span className="mt-0.5 size-2 rounded-full bg-brand" />

@@ -8,6 +8,7 @@ import { ConfigPageHeader, ErrorState, Icon, SkeletonRows, type IconName } from 
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
@@ -36,6 +37,7 @@ export function TwoFactorMethodsPage() {
   const isAdmin = user.user_type === "ADMIN";
   const toast = useToast();
   const [disabling, setDisabling] = useState<AuthMethodSetting | null>(null);
+  const { confirm, dialog } = useConfirm();
 
   const settings = useQuery({ ...authMethodSettingsQuery(), enabled: isAdmin });
   const toggle = useToggleAuthMethod();
@@ -60,10 +62,15 @@ export function TwoFactorMethodsPage() {
     );
   }
 
-  // Turning on is harmless; turning off changes how people sign in, so it's confirmed first.
+  // Both directions are confirmed; turning off gets the fuller warning below.
   function onSwitch(item: AuthMethodSetting, isEnabled: boolean) {
-    if (isEnabled) setEnabled(item, true);
-    else setDisabling(item);
+    if (!isEnabled) return setDisabling(item);
+    confirm({
+      title: `Offer ${item.label}?`,
+      confirmLabel: "Yes, turn on",
+      tone: "primary",
+      body: <p>Staff will be able to choose {item.label} as a way to confirm it&apos;s them when they sign in. Nobody is forced to switch.</p>,
+    }).then((ok) => ok && setEnabled(item, true));
   }
 
   const lastOne = disabling !== null && enabledCount === 1;
@@ -135,6 +142,7 @@ export function TwoFactorMethodsPage() {
         )}
       </section>
 
+      {dialog}
       <ConfirmDialog
         open={disabling !== null}
         onClose={() => setDisabling(null)}
