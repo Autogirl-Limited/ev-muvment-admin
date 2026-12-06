@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { bearing, CAR_MARKER_SIZE, carMarkerUrl } from "@/components/vehicle-tracking/car-marker";
 
 export interface TrackingMapPoint {
   id: string;
@@ -10,13 +11,30 @@ export interface TrackingMapPoint {
   longitude: number;
   label: string;
   tone?: "online" | "ack" | "offline" | "route";
+  /** Direction of travel in degrees clockwise from north; the car turns to face it. */
+  heading?: number | null;
+  /** A soft ring pulses around the car (used for the one vehicle being looked at). */
+  pulse?: boolean;
+}
+
+type LatLng = { lat: number; lng: number };
+
+interface MapsMarker {
+  addListener: (name: string, callback: () => void) => void;
+  setMap: (map: MapsMap | null) => void;
+  setPosition: (point: LatLng) => void;
+  setIcon: (icon: unknown) => void;
+  setTitle: (title: string) => void;
 }
 
 interface MapsApi {
   Map: new (node: HTMLElement, options: Record<string, unknown>) => MapsMap;
-  Marker: new (options: Record<string, unknown>) => { addListener: (name: string, callback: () => void) => void; setMap: (map: null) => void };
+  Marker: new (options: Record<string, unknown>) => MapsMarker;
   Polyline: new (options: Record<string, unknown>) => { setMap: (map: null) => void };
-  LatLngBounds: new () => { extend: (point: { lat: number; lng: number }) => void };
+  LatLngBounds: new () => { extend: (point: LatLng) => void };
+  Size: new (width: number, height: number) => unknown;
+  Point: new (x: number, y: number) => unknown;
+  SymbolPath?: { CIRCLE: number; FORWARD_CLOSED_ARROW: number };
 }
 
 interface MapsMap {
@@ -57,6 +75,39 @@ function loadMaps() {
 
 const COLORS = { online: "#16a34a", ack: "#d97706", offline: "#64748b", route: "#2563eb" } as const;
 
+interface LiveMarker {
+  marker: MapsMarker;
+  position: LatLng;
+  heading: number;
+  iconKey: string;
+  frame: number | null;
+  onClick: () => void;
+}
+
+const reduceMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/** Slide a car from where it was to where it is now, rather than jumping. */
+function glide(entry: LiveMarker, to: LatLng) {
+  if (entry.frame != null) cancelAnimationFrame(entry.frame);
+  const from = entry.position;
+  entry.position = to;
+  const far = Math.abs(from.lat - to.lat) > 0.05 || Math.abs(from.lng - to.lng) > 0.05;
+  if (reduceMotion() || far) {
+    entry.marker.setPosition(to);
+    entry.frame = null;
+    return;
+  }
+  const started = performance.now();
+  const duration = 1200;
+  const step = (now: number) => {
+    const t = Math.min(1, (now - started) / duration);
+    const eased = 1 - (1 - t) ** 3;
+    entry.marker.setPosition({ lat: from.lat + (to.lat - from.lat) * eased, lng: from.lng + (to.lng - from.lng) * eased });
+    entry.frame = t < 1 ? requestAnimationFrame(step) : null;
+  };
+  entry.frame = requestAnimationFrame(step);
+}
+
 export function TrackingMap({
   points,
   route = [],
@@ -82,6 +133,7 @@ export function TrackingMap({
   const map = useRef<MapsMap | null>(null);
   const fitted = useRef<string | null>(null);
   const overlays = useRef<Array<{ setMap: (map: null) => void }>>([]);
+  const cars = useRef(new Map<string, LiveMarker>());
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -105,23 +157,52 @@ export function TrackingMap({
         const allPoints = route.length > 0 ? route : points;
         allPoints.forEach((point) => bounds.extend({ lat: point.latitude, lng: point.longitude }));
 
+        // Cars stay on the map between refreshes: they glide to the new spot and turn to face where they're going.
+        const seen = new Set<string>();
         points.forEach((point) => {
+          seen.add(point.id);
+          const position = { lat: point.latitude, lng: point.longitude };
+          const existing = cars.current.get(point.id);
+          const moved = existing && (existing.position.lat !== position.lat || existing.position.lng !== position.lng);
+          const heading = point.heading != null && Number.isFinite(point.heading)
+            ? point.heading
+            : moved ? bearing(existing.position, position) : existing?.heading ?? 0;
+          const color = COLORS[point.tone ?? "offline"];
+          const iconKey = `${color}:${Math.round(heading)}:${point.pulse ? 1 : 0}`;
+          const icon = () => ({
+            url: carMarkerUrl({ color, heading, pulse: point.pulse }),
+            scaledSize: new api.Size(CAR_MARKER_SIZE, CAR_MARKER_SIZE),
+            anchor: new api.Point(CAR_MARKER_SIZE / 2, CAR_MARKER_SIZE / 2),
+          });
+          if (existing) {
+            existing.heading = heading;
+            existing.onClick = () => onSelect?.(point.id);
+            if (existing.iconKey !== iconKey) {
+              existing.marker.setIcon(icon());
+              existing.iconKey = iconKey;
+            }
+            existing.marker.setTitle(point.label);
+            if (moved) glide(existing, position);
+            return;
+          }
           const marker = new api.Marker({
             map: map.current,
-            position: { lat: point.latitude, lng: point.longitude },
+            position,
             title: point.label,
-            icon: {
-              path: "M12 2C7.6 2 4 5.6 4 10c0 5.8 8 12 8 12s8-6.2 8-12c0-4.4-3.6-8-8-8zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6z",
-              fillColor: COLORS[point.tone ?? "offline"],
-              fillOpacity: 1,
-              strokeColor: "#ffffff",
-              strokeWeight: 1.5,
-              scale: 1.35,
-              anchor: { x: 12, y: 22 },
-            },
+            icon: icon(),
+            // Drawn as real images so the pulse animates and the car stays sharp.
+            optimized: false,
+            zIndex: point.pulse ? 1000 : undefined,
           });
-          marker.addListener("click", () => onSelect?.(point.id));
-          overlays.current.push(marker);
+          const entry: LiveMarker = { marker, position, heading, iconKey, frame: null, onClick: () => onSelect?.(point.id) };
+          marker.addListener("click", () => entry.onClick());
+          cars.current.set(point.id, entry);
+        });
+        cars.current.forEach((entry, id) => {
+          if (seen.has(id)) return;
+          if (entry.frame != null) cancelAnimationFrame(entry.frame);
+          entry.marker.setMap(null);
+          cars.current.delete(id);
         });
 
         if (route.length > 1) {
@@ -132,8 +213,23 @@ export function TrackingMap({
             strokeColor: COLORS.route,
             strokeOpacity: 0.9,
             strokeWeight: 4,
+            // Small arrows along the line show which way the trip went.
+            icons: api.SymbolPath
+              ? [{ icon: { path: api.SymbolPath.FORWARD_CLOSED_ARROW, scale: 2.4, strokeColor: "#ffffff", strokeWeight: 1, fillColor: COLORS.route, fillOpacity: 1 }, offset: "40px", repeat: "120px" }]
+              : undefined,
           });
           overlays.current.push(line);
+          const start = route[0];
+          const startDot = new api.Marker({
+            map: map.current,
+            position: { lat: start.latitude, lng: start.longitude },
+            title: `Trip start · ${start.label}`,
+            icon: api.SymbolPath
+              ? { path: api.SymbolPath.CIRCLE, scale: 6, fillColor: "#ffffff", fillOpacity: 1, strokeColor: COLORS.route, strokeWeight: 3 }
+              : undefined,
+            zIndex: 1,
+          });
+          overlays.current.push(startDot);
         }
         const shouldFit = fitKey === undefined || (allPoints.length > 0 && fitted.current !== fitKey);
         if (shouldFit) {
@@ -149,6 +245,17 @@ export function TrackingMap({
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Map unavailable."));
     return () => { cancelled = true; };
   }, [onSelect, points, route, fitKey]);
+
+  useEffect(() => {
+    const live = cars.current;
+    return () => {
+      live.forEach((entry) => {
+        if (entry.frame != null) cancelAnimationFrame(entry.frame);
+        entry.marker.setMap(null);
+      });
+      live.clear();
+    };
+  }, []);
 
   useEffect(() => {
     if (!focus || !map.current) return;

@@ -14,7 +14,7 @@ import { queryKeys } from "@/lib/query/keys";
 
 import { count, driverHref, errorMessage } from "./ride-parts";
 
-/** Map pin tone, list dot and plain-language label for each live state. */
+/** Map car colour, list dot and plain-language label for each live state. */
 export const ONLINE_STATE: Record<OnlineState, { label: string; short: string; dot: string; tone: TrackingMapPoint["tone"] }> = {
   on_ride: { label: "On a ride", short: "On a ride", dot: "bg-blue-600", tone: "route" },
   waiting: { label: "Waiting for a ride", short: "Waiting", dot: "bg-green-600", tone: "online" },
