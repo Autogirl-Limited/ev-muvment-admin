@@ -14,7 +14,7 @@ import { Modal, ModalActions } from "@/components/ui/modal";
 import { Pagination } from "@/components/ui/pagination";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
-import { createGroup, isAccountsTeam } from "@/lib/api/checklists-groups";
+import { createGroup, isAccountsTeam, isDailyReportGroup } from "@/lib/api/checklists-groups";
 import { formatDate } from "@/lib/format";
 import { useSearchState, useUrlState } from "@/lib/hooks/use-url-state";
 import { LIST_PAGE_SIZE } from "@/lib/query/cache";
@@ -170,6 +170,7 @@ export function GroupsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="truncate font-medium">{group.name}</span>
                         {isAccountsTeam(group.name) && <Badge tone="brand" dot>Receives live payment alerts</Badge>}
+                        {isDailyReportGroup(group.name) && <Badge tone="brand" dot>Gets the daily payment report</Badge>}
                       </div>
                       {group.description && <p className="line-clamp-2 text-sm text-muted">{group.description}</p>}
                     </div>

@@ -6,10 +6,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AccessDenied } from "@/components/dashboard/access-denied";
 import { Badge } from "@/components/ui/badge";
 import { Icon, type IconName } from "@/components/dashboard/screen-kit";
+import { getDailyReport } from "@/lib/api/daily-report";
 import { naira } from "@/lib/format";
 import { authMethodSettingsQuery } from "@/lib/query/auth-settings";
-import { LIST_PAGE_SIZE } from "@/lib/query/cache";
+import { CACHE, LIST_PAGE_SIZE } from "@/lib/query/cache";
 import { configQueries } from "@/lib/query/configuration";
+import { queryKeys } from "@/lib/query/keys";
 import { useFleetBalance } from "@/lib/query/lotgrids";
 import { useCurrentUser } from "@/lib/query/user";
 
@@ -98,6 +100,7 @@ export function ConfigurationsHub() {
   const states = useQuery({ ...configQueries.states(first), enabled: isStaff });
   const fleet = useFleetBalance(isAdmin);
   const twoFactor = useQuery({ ...authMethodSettingsQuery(), enabled: isAdmin });
+  const dailyReport = useQuery({ queryKey: queryKeys.dailyReport, queryFn: ({ signal }) => getDailyReport(signal), enabled: isStaff, ...CACHE.settings });
 
   // Data only admins can read is warmed when a card is hovered or focused.
   const queryClient = useQueryClient();
@@ -145,6 +148,13 @@ export function ConfigurationsHub() {
           title="Groups"
           description="Named lists of people, including the Accounts Team that receives live payment alerts. Create groups and manage who is in them."
           stats={[{ label: "Groups", value: total(groups.data) }]}
+        />
+        <ConfigCard
+          href="/configurations/daily-report"
+          icon="mail"
+          title="Daily payment report"
+          description="Every day at 2:00 AM, an Excel and CSV of the previous 24 hours of DVA payments is emailed to the people you choose."
+          stats={[{ label: "Recipients", value: dailyReport.data ? String(dailyReport.data.recipients.length) : undefined }]}
         />
         <ConfigCard
           onWarm={warmEnergyHistory}

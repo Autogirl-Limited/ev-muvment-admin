@@ -68,6 +68,13 @@ export const ACCOUNTS_TEAM_GROUP_NAME = "ACCOUNTS TEAM";
 /** The API finds this group by name to decide who gets live payment alerts. */
 export const isAccountsTeam = (name: string) => name.trim().toUpperCase() === ACCOUNTS_TEAM_GROUP_NAME;
 
+/** Everyone in this group is emailed the daily DVA payments spreadsheet at 2 AM. */
+export const DAILY_REPORT_GROUP_NAME = "DVA DAILY REPORT";
+export const isDailyReportGroup = (name: string) => name.trim().toUpperCase() === DAILY_REPORT_GROUP_NAME;
+
+/** Groups whose members see every driver's payments, so drivers can't join them. */
+export const isStaffOnlyGroup = (name: string) => isAccountsTeam(name) || isDailyReportGroup(name);
+
 export interface GroupMember {
   id: string;
   first_name: string;
