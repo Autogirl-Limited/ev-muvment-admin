@@ -345,7 +345,7 @@ export function BoltVarianceReportPage() {
           <Alert tone="error">Nobody listed can receive the email right now, so the next send will be skipped. Add a staff member or an email address.</Alert>
         )}
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] [&>*]:min-w-0">
           <div className="lg:col-start-1 lg:row-start-1">
             <ReportRecipientsCard
               groupId={settings.group_id}
