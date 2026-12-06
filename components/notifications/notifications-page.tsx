@@ -7,6 +7,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon, SearchInput, SkeletonRows } from "@/components/dashboard/screen-kit";
 import { PRIORITIES, PRIORITY_LABEL, PriorityBadge, UnreadDot } from "@/components/notifications/notification-parts";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
@@ -26,6 +27,7 @@ export function NotificationsPage() {
   const toast = useToast();
   const unread = useUnreadNotificationCount();
   const markAll = useMarkAllNotificationsRead();
+  const { confirm, dialog } = useConfirm();
 
   const read = ["unread", "read"].includes(url.get("read")) ? url.get("read") : "";
   const priority = (PRIORITIES.includes(url.get("priority") as NotificationPriority) ? url.get("priority") : "") as NotificationPriority | "";
@@ -62,10 +64,15 @@ export function NotificationsPage() {
     url.set({ q: "", read: "", priority: "", page: 1 });
   };
   const markAllRead = () =>
-    markAll.mutate(undefined, {
+    confirm({
+      title: "Mark every notification as read?",
+      confirmLabel: "Yes, mark all read",
+      tone: "primary",
+      body: <p>All your unread notifications will be marked as read and the badge will clear. Nothing is deleted, so you can still open them later.</p>,
+    }).then((ok) => ok && markAll.mutate(undefined, {
       onSuccess: () => toast.success("All notifications marked as read."),
       onError: (error) => toast.error(error instanceof ApiError ? error.message : "Couldn't mark notifications as read."),
-    });
+    }));
 
   return (
     <div className="space-y-5">
@@ -81,6 +88,7 @@ export function NotificationsPage() {
           </Button>
         }
       />
+      {dialog}
 
       <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-card">
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_11rem_11rem_auto]">

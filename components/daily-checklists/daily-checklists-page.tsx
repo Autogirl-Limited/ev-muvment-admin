@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { DriverLink } from "@/components/people/people-parts";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { DateRangePicker, dateLabel, lagosToday } from "@/components/ui/date-range-picker";
 import { Modal, ModalActions } from "@/components/ui/modal";
 import { Pagination } from "@/components/ui/pagination";
@@ -433,6 +434,7 @@ function ChecklistDetail({
     enabled: Boolean(id),
   });
   const checklist = detail.data;
+  const { confirm, dialog } = useConfirm();
   const reanalyze = useMutation({
     mutationFn: () => reanalyzeDailyChecklist(id!),
     onSuccess: (updated) => {
@@ -580,7 +582,24 @@ function ChecklistDetail({
                 />
                 <div className="flex items-center justify-between">
                   <p className="text-xs text-muted">{reviewNotes.length}/1000</p>
-                  <Button onClick={() => review.mutate()} loading={review.isPending}>Mark reviewed</Button>
+                  <Button
+                    onClick={() =>
+                      confirm({
+                        title: "Sign off this checklist?",
+                        confirmLabel: "Yes, mark reviewed",
+                        tone: "primary",
+                        body: (
+                          <>
+                            <p>This checklist will be marked as reviewed by you{reviewNotes.trim() ? ", with your notes" : ""}, and it leaves the &ldquo;to review&rdquo; list.</p>
+                            <p>Please make sure you&apos;ve looked at the photos and any flagged issues first.</p>
+                          </>
+                        ),
+                      }).then((ok) => ok && review.mutate())
+                    }
+                    loading={review.isPending}
+                  >
+                    Mark reviewed
+                  </Button>
                 </div>
                 {review.isError && <Alert tone="error">{toastError(review.error, "Couldn't sign off this checklist.")}</Alert>}
               </div>
@@ -591,9 +610,28 @@ function ChecklistDetail({
 
           {reanalyze.isError && <Alert tone="error">{toastError(reanalyze.error, "Couldn't re-run analysis.")}</Alert>}
 
+          {dialog}
           <ModalActions>
             <Button variant="secondary" onClick={onClose} disabled={busy}>Close</Button>
-            <Button onClick={() => reanalyze.mutate()} loading={reanalyze.isPending} disabled={review.isPending}>Re-run analysis</Button>
+            <Button
+              onClick={() =>
+                confirm({
+                  title: "Check the photos again?",
+                  confirmLabel: "Yes, check again",
+                  tone: "primary",
+                  body: (
+                    <>
+                      <p>We&apos;ll send this checklist&apos;s photos for a fresh automatic check. It usually takes under a minute.</p>
+                      <p>The new results replace the current ones. The photos and the driver&apos;s answers aren&apos;t changed.</p>
+                    </>
+                  ),
+                }).then((ok) => ok && reanalyze.mutate())
+              }
+              loading={reanalyze.isPending}
+              disabled={review.isPending}
+            >
+              Re-run analysis
+            </Button>
           </ModalActions>
         </div>
       ) : null}

@@ -6,7 +6,7 @@ import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { AccessDenied } from "@/components/dashboard/access-denied";
 import { EmptyState, ErrorState, Icon } from "@/components/dashboard/screen-kit";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/components/ui/toast";
+import { downloadConfirm, periodWords, useConfirm } from "@/components/ui/use-confirm";
 import { ApiError } from "@/lib/api/browser";
 import { CompanyPicker } from "@/components/bolt-variance/companies";
 import { exportRides, getDriverRidesOverview, type DriverRidesOverview } from "@/lib/api/bolt-rides";
@@ -123,7 +123,6 @@ function DvaSection({ dva, loading }: { dva: DriverRidesOverview["dva"] | undefi
 export function DriverRidesPage({ driverKey }: { driverKey: string }) {
   const user = useCurrentUser();
   const isStaff = user.user_type === "ADMIN" || user.user_type === "ACCOUNT_OFFICER" || user.user_type === "RELATIONSHIP_OFFICER";
-  const toast = useToast();
   const period = useRideRange();
   const { range } = period;
 
@@ -135,10 +134,10 @@ export function DriverRidesPage({ driverKey }: { driverKey: string }) {
     retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < 2,
     ...CACHE.live,
   });
+  const { confirm, dialog } = useConfirm();
   const download = useMutation({
     mutationFn: (format: "xlsx" | "csv") => exportRides({ ...range, driver: driverKey, format }),
     onSuccess: ({ blob, fileName }) => downloadBlob(blob, fileName),
-    onError: (error) => toast.error(errorMessage(error, "The file couldn't be downloaded.")),
   });
 
   if (!isStaff) return <AccessDenied />;
@@ -227,14 +226,14 @@ export function DriverRidesPage({ driverKey }: { driverKey: string }) {
               Driver profile
             </Link>
           )}
-          <Button variant="secondary" disabled={!summary || summary.totals.requests === 0} loading={download.isPending && download.variables === "csv"} onClick={() => download.mutate("csv")}>
+          <Button variant="secondary" disabled={!summary || summary.totals.requests === 0} loading={download.isPending && download.variables === "csv"} onClick={() => confirm(downloadConfirm({ format: "csv", what: <>{driver ? `${driver.name}'s` : "this driver's"} rides from <strong className="text-foreground">{periodWords(range.dateFrom, range.dateTo)}</strong></>, action: () => download.mutateAsync("csv") }))}>
             CSV
           </Button>
-          <Button disabled={!summary || summary.totals.requests === 0} loading={download.isPending && download.variables === "xlsx"} onClick={() => download.mutate("xlsx")}>
+          <Button disabled={!summary || summary.totals.requests === 0} loading={download.isPending && download.variables === "xlsx"} onClick={() => confirm(downloadConfirm({ format: "xlsx", what: <>{driver ? `${driver.name}'s` : "this driver's"} rides from <strong className="text-foreground">{periodWords(range.dateFrom, range.dateTo)}</strong></>, action: () => download.mutateAsync("xlsx") }))}>
             <Icon name="download" className="size-4" />
             Excel
           </Button>
-        </div>
+{dialog}        </div>
       </header>
 
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">

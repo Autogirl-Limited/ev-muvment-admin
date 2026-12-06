@@ -9,8 +9,8 @@ import { AccessDenied } from "@/components/dashboard/access-denied";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon, SearchInput } from "@/components/dashboard/screen-kit";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { downloadConfirm, periodWords, useConfirm } from "@/components/ui/use-confirm";
 import { Select } from "@/components/ui/select";
-import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
 import { exportRides, getRideDrivers, getRidesSummary, type DriverSort, type RideSummary } from "@/lib/api/bolt-rides";
 import { downloadBlob } from "@/lib/export/spreadsheet";
@@ -261,7 +261,6 @@ function DriversTab({ range }: { range: Range & { company?: number } }) {
 export function RidesPage() {
   const user = useCurrentUser();
   const isStaff = user.user_type === "ADMIN" || user.user_type === "ACCOUNT_OFFICER" || user.user_type === "RELATIONSHIP_OFFICER";
-  const toast = useToast();
   const period = useRideRange();
   const { url, range } = period;
   const viewParam = url.get("view");
@@ -275,10 +274,10 @@ export function RidesPage() {
     refetchOnWindowFocus: true,
     ...CACHE.live,
   });
+  const { confirm, dialog } = useConfirm();
   const download = useMutation({
     mutationFn: (format: "xlsx" | "csv") => exportRides({ ...range, format }),
     onSuccess: ({ blob, fileName }) => downloadBlob(blob, fileName),
-    onError: (error) => toast.error(errorMessage(error, "The file couldn't be downloaded.")),
   });
 
   if (!isStaff) return <AccessDenied />;
@@ -298,19 +297,19 @@ export function RidesPage() {
         actions={
           view === "online" ? undefined : (
           <>
-            <Button variant="secondary" disabled={!data || noRides} loading={download.isPending && download.variables === "csv"} onClick={() => download.mutate("csv")}>
+            <Button variant="secondary" disabled={!data || noRides} loading={download.isPending && download.variables === "csv"} onClick={() => confirm(downloadConfirm({ format: "csv", what: <>every ride from <strong className="text-foreground">{periodWords(range.dateFrom, range.dateTo)}</strong></>, action: () => download.mutateAsync("csv") }))}>
               CSV
             </Button>
-            <Button disabled={!data || noRides} loading={download.isPending && download.variables === "xlsx"} onClick={() => download.mutate("xlsx")}>
+            <Button disabled={!data || noRides} loading={download.isPending && download.variables === "xlsx"} onClick={() => confirm(downloadConfirm({ format: "xlsx", what: <>every ride from <strong className="text-foreground">{periodWords(range.dateFrom, range.dateTo)}</strong></>, action: () => download.mutateAsync("xlsx") }))}>
               <Icon name="download" className="size-4" />
               Excel
             </Button>
-          </>
+{dialog}          </>
           )
         }
       />
 
-      <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="mb-5 flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
         <div role="tablist" aria-label="View" className="grid w-full grid-cols-3 gap-1 rounded-xl border border-border bg-subtle/60 p-1 sm:inline-grid sm:w-auto">
           {(["rides", "drivers", "online"] as const).map((key) => (
             <button
@@ -331,7 +330,7 @@ export function RidesPage() {
             </button>
           ))}
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end md:ml-auto">
           {view !== "online" && <RangeNav range={period} />}
           <CompanyPicker value={period.company} onChange={period.setCompany} className="sm:w-60" />
         </div>

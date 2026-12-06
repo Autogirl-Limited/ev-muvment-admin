@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AccessDenied } from "@/components/dashboard/access-denied";
 import { Icon, SearchInput } from "@/components/dashboard/screen-kit";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { ExportDialog } from "@/components/dva-transactions/export-dialog";
 import { DriverLink } from "@/components/people/people-parts";
 import { DateRangePicker, lagosToday } from "@/components/ui/date-range-picker";
@@ -315,6 +316,7 @@ export function DvaTransactionsPage() {
     enabled: Boolean(selectedId),
   });
 
+  const { confirm, dialog } = useConfirm();
   const singleResync = useMutation({
     mutationFn: (id: string) => resyncDriverDva(id, selectedProvider),
     onSuccess: (account) => {
@@ -703,7 +705,21 @@ export function DvaTransactionsPage() {
               </label>
               <ModalActions>
                 <Button variant="secondary" onClick={() => setResyncMode("choose")} disabled={bulkResync.isPending}>Back</Button>
-                <Button variant="danger" disabled={confirmAll !== "RECREATE"} loading={bulkResync.isPending} onClick={() => bulkResync.mutate()}>Recreate all</Button>
+                <Button variant="danger" disabled={confirmAll !== "RECREATE"} loading={bulkResync.isPending} onClick={() =>
+                    confirm({
+                      title: "Recreate bank accounts for every driver?",
+                      confirmLabel: "Yes, recreate all",
+                      body: (
+                        <>
+                          <p>
+                            Every driver gets a new {PAYMENT_PROVIDER_LABELS[selectedProvider].toLowerCase()} and a new account number. Their old numbers may stop
+                            receiving money.
+                          </p>
+                          <p>This can take a few minutes. Please let drivers know their new account numbers once it&apos;s done.</p>
+                        </>
+                      ),
+                    }).then((ok) => ok && bulkResync.mutate())
+                  }>Recreate all</Button>
               </ModalActions>
             </>
           )}
@@ -732,7 +748,21 @@ export function DvaTransactionsPage() {
                           <p className="truncate text-sm font-semibold">{name}</p>
                           <p className="truncate text-xs text-muted">@{driver.username} · {dash(driver.email)} · {dash(driver.phone_number)}</p>
                         </div>
-                        <Button variant="danger" loading={singleResync.isPending} onClick={() => singleResync.mutate(driver.id)} className="shrink-0">
+                        <Button variant="danger" loading={singleResync.isPending} onClick={() =>
+                            confirm({
+                              title: `Recreate ${name}'s bank account?`,
+                              confirmLabel: "Yes, recreate account",
+                              body: (
+                                <>
+                                  <p>
+                                    <strong className="text-foreground">{name}</strong> (@{driver.username}) gets a new{" "}
+                                    {PAYMENT_PROVIDER_LABELS[selectedProvider].toLowerCase()} with a new account number.
+                                  </p>
+                                  <p>Their old account number may stop receiving money, so tell them to use the new one straight away. Past transactions stay on record.</p>
+                                </>
+                              ),
+                            }).then((ok) => ok && singleResync.mutate(driver.id))
+                          } className="shrink-0">
                           Recreate
                         </Button>
                       </div>
@@ -756,6 +786,7 @@ export function DvaTransactionsPage() {
         />
       )}
 
+      {dialog}
       <Modal open={Boolean(resyncedAccount)} onClose={() => setResyncedAccount(null)} title="New bank account">
         {resyncedAccount && <DvaCard account={resyncedAccount} />}
       </Modal>

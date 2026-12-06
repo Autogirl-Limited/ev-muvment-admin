@@ -10,6 +10,7 @@ import { reachCount, ReportRecipientsCard } from "@/components/configurations/re
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { downloadConfirm, useConfirm } from "@/components/ui/use-confirm";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { addDays } from "@/components/ui/date-range-picker";
 import { Pagination } from "@/components/ui/pagination";
@@ -143,10 +144,10 @@ function SendCard({ settings, onSent }: { settings: VarianceEmailSettings; onSen
     },
   });
 
+  const { confirm, dialog } = useConfirm();
   const download = useMutation({
     mutationFn: () => exportVariance({ dateFrom: day, dateTo: day, format: "xlsx" }),
     onSuccess: ({ blob, fileName }) => downloadBlob(blob, fileName),
-    onError: (error) => toast.error(errorMessage(error, "The file couldn't be downloaded. Please try again.")),
   });
 
   return (
@@ -166,7 +167,7 @@ function SendCard({ settings, onSent }: { settings: VarianceEmailSettings; onSen
       </div>
 
       <div className="mt-4 grid gap-2">
-        <Button variant="secondary" fullWidth loading={download.isPending} onClick={() => download.mutate()}>
+        <Button variant="secondary" fullWidth loading={download.isPending} onClick={() => confirm(downloadConfirm({ format: "xlsx", what: <>the Bolt vs DVA report for <strong className="text-foreground">{dayLabel(day)}</strong></>, action: () => download.mutateAsync() }))}>
           <Icon name="download" className="size-4" />
           Download Excel
         </Button>
@@ -175,7 +176,19 @@ function SendCard({ settings, onSent }: { settings: VarianceEmailSettings; onSen
           fullWidth
           loading={send.isPending && send.variables === "ME"}
           disabled={send.isPending || !user.email}
-          onClick={() => send.mutate("ME")}
+          onClick={() =>
+            confirm({
+              title: "Email yourself a preview?",
+              confirmLabel: "Yes, send preview",
+              tone: "primary",
+              body: (
+                <p>
+                  We&apos;ll email the Bolt variance report for <strong className="text-foreground">{dayLabel(day)}</strong> to{" "}
+                  <strong className="text-foreground">{user.email}</strong> only. Nobody else gets it.
+                </p>
+              ),
+            }).then((ok) => ok && send.mutate("ME"))
+          }
           title={user.email ? undefined : "Your account has no email address"}
         >
           <Icon name="mail" className="size-4" />
@@ -187,6 +200,7 @@ function SendCard({ settings, onSent }: { settings: VarianceEmailSettings; onSen
         </Button>
       </div>
 
+      {dialog}
       <ConfirmDialog
         open={confirmGroup}
         onClose={() => setConfirmGroup(false)}

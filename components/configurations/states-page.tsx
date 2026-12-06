@@ -9,6 +9,7 @@ import { ConfigPageHeader, EmptyState, ErrorState, IconButton, SearchInput, Skel
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field } from "@/components/ui/field";
 import { Modal, ModalActions } from "@/components/ui/modal";
@@ -136,6 +137,7 @@ export function StatesPage() {
     if (states.data && url.page > Math.max(1, totalPages)) url.set({ page: 1 });
   }, [states.data, totalPages, url]);
 
+  const { confirm, dialog } = useConfirm();
   const toggle = useMutation({
     mutationFn: ({ state, is_active }: { state: State; is_active: boolean }) => updateState(state.id, { is_active }),
     onMutate: async ({ state, is_active }) => {
@@ -218,6 +220,7 @@ export function StatesPage() {
               <span>Active</span>
               <span className="text-right">{isAdmin ? "Actions" : ""}</span>
             </div>
+            {dialog}
             <ul className="divide-y divide-border">
               {items.map((state) => (
                 <li key={state.id} className={`grid items-center gap-x-4 gap-y-2 px-4 py-4 sm:px-6 ${ROW_GRID} ${state.is_active ? "" : "bg-subtle/30"}`}>
@@ -225,7 +228,13 @@ export function StatesPage() {
                   <p className="text-sm text-muted md:text-foreground">{state.country.name}</p>
                   <div className="flex items-center gap-2">
                     {isAdmin ? (
-                      <Switch checked={state.is_active} onChange={(is_active) => toggle.mutate({ state, is_active })} label={`${state.name} is ${state.is_active ? "active" : "inactive"}`} />
+                      <Switch checked={state.is_active} onChange={(is_active) =>
+                          confirm(
+                            is_active
+                              ? { title: `Turn on ${state.name}?`, confirmLabel: "Yes, turn on", tone: "primary", body: <p>State {state.name} will show up again wherever people pick a state in the app.</p> }
+                              : { title: `Turn off ${state.name}?`, confirmLabel: "Yes, turn off", body: <><p>People won&apos;t be able to pick {state.name} in the app any more.</p><p>Anything already saved with it stays as it is, and you can turn it back on at any time.</p></> },
+                          ).then((ok) => ok && toggle.mutate({ state, is_active }))
+                        } label={`${state.name} is ${state.is_active ? "active" : "inactive"}`} />
                     ) : (
                       <Badge tone={state.is_active ? "success" : "neutral"} dot>{state.is_active ? "Active" : "Inactive"}</Badge>
                     )}

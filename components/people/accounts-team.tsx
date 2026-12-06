@@ -7,6 +7,7 @@ import { Card, CardLink } from "@/components/people/people-parts";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
 import { ACCOUNTS_TEAM_GROUP_NAME, addGroupMember, getGroup, isAccountsTeam, listGroups, removeGroupMember } from "@/lib/api/checklists-groups";
@@ -63,15 +64,29 @@ export function AccountsTeamCard({ user }: { user: ManagedUser }) {
   const team = useAccountsTeam();
   const setMembership = useSetAccountsTeamMembership(team.groupId);
   const isMember = team.members?.some((member) => member.id === user.id) ?? false;
+  const { confirm, dialog } = useConfirm();
 
   const toggle = () =>
-    setMembership.mutate(
+    confirm(
+      isMember
+        ? {
+            title: `Remove ${fullName(user)} from the Accounts Team?`,
+            confirmLabel: "Yes, remove",
+            body: <p>They&apos;ll stop getting live wallet and bank-transfer alerts, in the app and by email. You can add them back at any time.</p>,
+          }
+        : {
+            title: `Add ${fullName(user)} to the Accounts Team?`,
+            confirmLabel: "Yes, add them",
+            tone: "primary",
+            body: <p>They&apos;ll get live wallet and bank-transfer alerts, in the app and by email to {user.email ?? "their email address"}.</p>,
+          },
+    ).then((ok) => ok && setMembership.mutate(
       { userId: user.id, member: !isMember },
       {
         onSuccess: () => toast.success(isMember ? `${fullName(user)} was removed from the Accounts Team.` : `${fullName(user)} was added to the Accounts Team.`),
         onError: (error) => toast.error(error instanceof ApiError ? error.message : "Couldn't update the Accounts Team."),
       },
-    );
+    ));
 
   return (
     <Card title="Accounts Team" icon="bell" action={team.groupId ? <CardLink href={`/configurations/groups/${team.groupId}`}>Open group</CardLink> : undefined}>
@@ -98,6 +113,7 @@ export function AccountsTeamCard({ user }: { user: ManagedUser }) {
             <Button variant={isMember ? "secondary" : "primary"} onClick={toggle} loading={setMembership.isPending} fullWidth>
               {isMember ? "Remove from Accounts Team" : "Add to Accounts Team"}
             </Button>
+            {dialog}
           </>
         )}
       </div>

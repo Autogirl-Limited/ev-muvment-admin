@@ -10,6 +10,7 @@ import { CopyButton } from "@/components/people/people-parts";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { Modal, ModalActions } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
@@ -144,6 +145,7 @@ function WebhookCard() {
   const [customUrl, setCustomUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  const { confirm, dialog } = useConfirm();
   const register = useMutation({
     mutationFn: () => registerFleetWebhook(advanced && customUrl.trim() ? customUrl.trim() : undefined),
     onSuccess: (data) => {
@@ -235,7 +237,24 @@ function WebhookCard() {
           </div>
         )}
         {error && <Alert tone="error">{error}</Alert>}
-        <Button onClick={() => register.mutate()} loading={register.isPending} disabled={urlInvalid}>
+        {dialog}
+        <Button
+          onClick={() =>
+            confirm({
+              title: result ? "Check the LotGrids webhook again?" : "Register the LotGrids webhook?",
+              confirmLabel: result ? "Yes, check again" : "Yes, register",
+              tone: "primary",
+              body: (
+                <>
+                  <p>We&apos;ll tell LotGrids where to send charging updates{customUrl ? <> (<span className="font-mono [overflow-wrap:anywhere]">{customUrl}</span>)</> : " (the server's usual address)"} and then check it answers.</p>
+                  <p>If the address is wrong, charging updates stop reaching us, so only change it when you&apos;re sure.</p>
+                </>
+              ),
+            }).then((ok) => ok && register.mutate())
+          }
+          loading={register.isPending}
+          disabled={urlInvalid}
+        >
           {result ? "Check again" : "Register and check webhook"}
         </Button>
       </div>
@@ -339,6 +358,7 @@ function SandboxCard() {
   const [error, setError] = useState<string | null>(null);
   const value = parseAmount(fleetAmount);
 
+  const { confirm: confirmFleet, dialog: fleetDialog } = useConfirm();
   const setFleet = useMutation({
     mutationFn: () => setSandboxFleetBalance(value!),
     onSuccess: ({ balance }) => {
@@ -366,7 +386,13 @@ function SandboxCard() {
         className="mt-5 space-y-1.5"
         onSubmit={(event) => {
           event.preventDefault();
-          if (value !== null) setFleet.mutate();
+          if (value === null) return;
+          confirmFleet({
+            title: "Replace the sandbox fleet balance?",
+            confirmLabel: "Yes, set balance",
+            tone: "primary",
+            body: <p>The test fleet wallet on LotGrids will be set to the amount you entered, replacing what&apos;s there now. This is fake test money only.</p>,
+          }).then((ok) => ok && setFleet.mutate());
         }}
       >
         <label htmlFor="sandbox-fleet-amount" className="block text-sm font-medium">Fleet wallet balance</label>
@@ -376,6 +402,7 @@ function SandboxCard() {
         </div>
         <p className="text-xs text-muted">Replaces the balance. Set it to 0 to test top-ups that fail and wait on allocation.</p>
       </form>
+      {fleetDialog}
       {error && <div className="mt-3"><Alert tone="error">{error}</Alert></div>}
 
       <div className="mt-5 flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">

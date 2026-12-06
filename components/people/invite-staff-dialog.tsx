@@ -8,6 +8,7 @@ import { Icon } from "@/components/dashboard/screen-kit";
 import { useAccountsTeam, useSetAccountsTeamMembership } from "@/components/people/accounts-team";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/use-confirm";
 import { Field } from "@/components/ui/field";
 import { Modal, ModalActions } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
@@ -180,9 +181,22 @@ function InviteSuccess({ user, onClose, onAnother }: { user: ManagedUser; onClos
   const membership = useSetAccountsTeamMembership(team.groupId);
   const [added, setAdded] = useState(false);
   const [resending, setResending] = useState(false);
+  const { confirm, dialog } = useConfirm();
 
   // The API answers 201 even when the email failed, so resending has to be one click away.
   const resend = async () => {
+    const ok = await confirm({
+      title: "Send new sign-in details?",
+      confirmLabel: "Yes, send new details",
+      tone: "primary",
+      body: (
+        <>
+          <p>We&apos;ll make a new temporary password and email it to <strong className="text-foreground">{user.email}</strong>.</p>
+          <p>The password in the first email will stop working.</p>
+        </>
+      ),
+    });
+    if (!ok) return;
     setResending(true);
     try {
       await sendDriverCredentials(user.id, "EMAIL");
@@ -195,13 +209,18 @@ function InviteSuccess({ user, onClose, onAnother }: { user: ManagedUser; onClos
   };
 
   const addToTeam = () =>
-    membership.mutate(
+    confirm({
+      title: "Add them to the Accounts Team?",
+      confirmLabel: "Yes, add them",
+      tone: "primary",
+      body: <p>They&apos;ll get live wallet and bank-transfer alerts, in the app and by email to {user.email}.</p>,
+    }).then((ok) => ok && membership.mutate(
       { userId: user.id, member: true },
       {
         onSuccess: () => setAdded(true),
         onError: (error) => toast.error(error instanceof ApiError ? error.message : "Couldn't add them to the Accounts Team."),
       },
-    );
+    ));
 
   return (
     <div className="space-y-4">
@@ -221,6 +240,7 @@ function InviteSuccess({ user, onClose, onAnother }: { user: ManagedUser; onClos
           </Button>
         )}
       </div>
+      {dialog}
       <p className="text-xs text-muted">New staff aren&apos;t on the Accounts Team by default, so they get no live payment alerts until added.</p>
 
       <ModalActions>
