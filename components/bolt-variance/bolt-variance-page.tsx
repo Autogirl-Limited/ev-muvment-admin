@@ -294,54 +294,27 @@ function Tile({ label, value, tone = "default", loading, children }: { label: st
   );
 }
 
-/** True when Bolt's export changed this driver's cash from what the ride fares said. */
+/** True when Bolt's own earnings changed this driver's cash from what the ride fares said. */
 function correctedCash(row: VarianceRow) {
   return row.cash_source !== undefined && row.cash_source !== "RIDES" && row.fare_cash !== undefined && Math.round(row.fare_cash) !== Math.round(row.bolt_cash);
 }
 
-const UPLOAD_HREF = "/configurations/bolt-reconciliations";
-
-/** Says where the Bolt cash on screen came from, and how to correct it when it's ride fares. */
+/** Only shown when some finished days still use ride fares because Bolt's earnings for them haven't been read yet. */
 function CashSourceNote({ report }: { report: VarianceReport }) {
-  const withExport = report.export_days ?? [];
-  const missing = report.missing_export_days ?? [];
-  const today = lagosToday();
-  // Today isn't over, so there's no export for it yet: nothing to ask for.
-  const missingPast = missing.filter((day) => day < today);
-  const hasCash = report.totals.bolt_cash > 0;
-  if (!hasCash || (withExport.length === 0 && missingPast.length === 0)) return null;
-  const single = report.date_from === report.date_to;
+  const read = report.earnings_days ?? [];
+  const missing = report.missing_earnings_days ?? [];
+  // Today isn't over: its figures fill in as the day goes.
+  const missingPast = missing.filter((day) => day < lagosToday());
+  if (report.totals.bolt_cash <= 0 || missingPast.length === 0) return null;
   const days = (list: string[]) => (list.length === 1 ? periodWords(list[0], list[0]) : `${list.length} of these days`);
-
-  if (missingPast.length === 0) {
-    return (
-      <div className="flex items-start gap-2 rounded-xl border border-success/30 bg-success-soft px-4 py-3 text-sm text-success">
-        <Icon name="check" className="mt-0.5 size-4 shrink-0" />
-        <span>
-          Bolt cash is the <strong className="font-semibold">Collected cash</strong> from Bolt&apos;s Earnings per driver export
-          {single ? " uploaded for this day" : " uploaded for each of these days"}.
-        </span>
-      </div>
-    );
-  }
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-900 sm:flex-row sm:items-center sm:justify-between dark:text-sky-100">
-      <span className="flex items-start gap-2">
-        <Icon name="info" className="mt-0.5 size-4 shrink-0" />
-        <span>
-          Bolt cash for {days(missingPast)} is ride fares, which can be more than a driver actually collected (for example when a rider used a Bolt promo), so
-          some shortfalls may be too high. Upload Bolt&apos;s Earnings per driver export for {missingPast.length === 1 ? "that day" : "each day"} to use
-          Bolt&apos;s <strong className="font-semibold">Collected cash</strong> and correct payment holds.
-          {withExport.length > 0 && ` ${days(withExport)} already ${withExport.length === 1 ? "uses" : "use"} it.`}
-        </span>
+    <div className="flex items-start gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-900 dark:text-sky-100">
+      <Icon name="info" className="mt-0.5 size-4 shrink-0" />
+      <span>
+        Bolt&apos;s cash figures for {days(missingPast)} haven&apos;t come in from Bolt yet, so Bolt cash there is ride fares, which can be more than a
+        driver actually collected. They&apos;re read on the next Bolt sync.
+        {read.length > 0 && ` ${days(read)} already ${read.length === 1 ? "uses" : "use"} Bolt's figures.`}
       </span>
-      <Link
-        href={UPLOAD_HREF}
-        className="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-lg border border-current/30 px-3 py-2 text-xs font-semibold transition hover:bg-white/40 sm:self-auto dark:hover:bg-white/10"
-      >
-        Upload Bolt export
-        <Icon name="arrowRight" className="size-3.5" />
-      </Link>
     </div>
   );
 }
@@ -555,7 +528,7 @@ function DriverDialog({
             label: correctedCash(row) ? "Bolt cash collected" : "Bolt cash",
             value: naira(row.bolt_cash),
             sub: correctedCash(row)
-              ? `From Bolt's export · fares ${naira(row.fare_cash ?? 0)}`
+              ? `From Bolt's earnings · fares ${naira(row.fare_cash ?? 0)}`
               : `${row.cash_rides} cash ${row.cash_rides === 1 ? "ride" : "rides"}`,
           },
           { label: "DVA paid", value: naira(row.dva_amount), sub: `${row.dva_transfers} ${row.dva_transfers === 1 ? "transfer" : "transfers"}` },
@@ -1074,7 +1047,7 @@ export function BoltVariancePage() {
                           <td className="px-3 py-3 text-right tabular-nums">
                             {naira(row.bolt_cash)}
                             {correctedCash(row) && (
-                              <span className="block text-xs text-muted" title="Bolt's Collected cash, from the uploaded export">
+                              <span className="block text-xs text-muted" title="Bolt's own cash figure for the driver, from the Bolt API">
                                 fares {naira(row.fare_cash ?? 0)}
                               </span>
                             )}
@@ -1119,7 +1092,7 @@ export function BoltVariancePage() {
               <p className="flex items-start gap-2 px-1 text-xs text-muted">
                 <Icon name="info" className="mt-px size-3.5 shrink-0" />
                 <span>
-                  Bolt cash is the fare of every finished Bolt ride paid in cash, by the Lagos day it finished. A gap within {naira(report.tolerance, 2)} counts as balanced.
+                  Bolt cash is the cash Bolt reports for each driver for the Lagos day (ride fares for any day Bolt hasn't sent yet). A gap within {naira(report.tolerance, 2)} counts as balanced.
                   Figures generated {formatDateTime(report.generated_at)}.
                 </span>
               </p>
