@@ -55,13 +55,6 @@ export const NAVIGATION: NavSection[] = [
         roles: ["ADMIN", "ACCOUNT_OFFICER", "RELATIONSHIP_OFFICER"],
       },
       {
-        // Reconciliations are an accounts job; relationship officers get a 403 from the API.
-        label: "Bolt reconciliation",
-        href: "/bolt-reconciliations",
-        icon: "reconciliation",
-        roles: ["ADMIN", "ACCOUNT_OFFICER"],
-      },
-      {
         label: "Charge sessions",
         href: "/charge-sessions",
         icon: "chargeSessions",

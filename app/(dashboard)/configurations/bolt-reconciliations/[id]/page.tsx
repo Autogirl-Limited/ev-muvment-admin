@@ -4,7 +4,7 @@ import { BoltReconciliationDetailPage } from "@/components/bolt-reconciliations/
 
 export const metadata: Metadata = { title: "Bolt report" };
 
-export default async function Page({ params }: PageProps<"/bolt-reconciliations/[id]">) {
+export default async function Page({ params }: PageProps<"/configurations/bolt-reconciliations/[id]">) {
   const { id } = await params;
   return <BoltReconciliationDetailPage id={id} />;
 }

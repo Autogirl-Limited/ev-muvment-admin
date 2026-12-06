@@ -21,7 +21,7 @@ import { CACHE } from "@/lib/query/cache";
 import { queryKeys } from "@/lib/query/keys";
 import { useCurrentUser } from "@/lib/query/user";
 
-const PAGE_SIZE = 20;
+export const PAGE_SIZE = 20;
 const GRID = "lg:grid-cols-[minmax(9rem,1fr)_minmax(13rem,1.5fr)_repeat(3,minmax(6.5rem,0.8fr))_minmax(9rem,1fr)_2.5rem]";
 
 function Verdict({ report }: { report: Reconciliation }) {
@@ -79,7 +79,7 @@ export function BoltReconciliationsPage() {
     queryClient.invalidateQueries({ queryKey: queryKeys.boltReconciliations.all });
     queryClient.setQueryData(queryKeys.boltReconciliations.detail(report.id), report);
     toast.success(`Report for ${periodLabel(report)} reconciled.`);
-    router.push(`/bolt-reconciliations/${report.id}`);
+    router.push(`/configurations/bolt-reconciliations/${report.id}`);
   };
 
   // Admins can drop the export anywhere on the page to start an upload.
@@ -123,7 +123,6 @@ export function BoltReconciliationsPage() {
       <ConfigPageHeader
         icon="fileCheck"
         title="Bolt reconciliation"
-        showBackLink={false}
         description="Check the cash each driver collected on Bolt against what actually landed in their bank account, one report per day."
         actions={uploadButton}
       />
@@ -174,7 +173,7 @@ export function BoltReconciliationsPage() {
                 <li key={report.id} className="relative">
                   <button
                     type="button"
-                    onClick={() => router.push(`/bolt-reconciliations/${report.id}`)}
+                    onClick={() => router.push(`/configurations/bolt-reconciliations/${report.id}`)}
                     className={`grid w-full items-center gap-x-4 gap-y-3 px-4 py-4 text-left transition hover:bg-subtle/50 focus-visible:bg-subtle/50 focus-visible:outline-none sm:px-5 ${GRID} grid-cols-2`}
                   >
                     <div className="col-span-2 flex items-start justify-between gap-3 pr-10 lg:col-span-1 lg:block lg:pr-0">
