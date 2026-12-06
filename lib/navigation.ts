@@ -18,7 +18,8 @@ export type NavIcon =
   | "configurations"
   | "pickupRequests"
   | "dropOffMonitor"
-  | "leaderboard";
+  | "leaderboard"
+  | "rides";
 
 export interface NavItem {
   label: string;
@@ -52,6 +53,12 @@ export const NAVIGATION: NavSection[] = [
         label: "Leaderboard",
         href: "/leaderboard",
         icon: "leaderboard",
+        roles: ["ADMIN", "ACCOUNT_OFFICER", "RELATIONSHIP_OFFICER"],
+      },
+      {
+        label: "Rides",
+        href: "/rides",
+        icon: "rides",
         roles: ["ADMIN", "ACCOUNT_OFFICER", "RELATIONSHIP_OFFICER"],
       },
       {
