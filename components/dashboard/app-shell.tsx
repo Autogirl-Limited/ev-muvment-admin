@@ -134,6 +134,12 @@ const ICONS: Record<NavIcon, ReactNode> = {
       <path d="M12 7v5l3 2" />
     </>
   ),
+  leaderboard: (
+    <>
+      <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+      <path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4" />
+    </>
+  ),
   dropOffMonitor: (
     <>
       <path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21Z" />
