@@ -3,9 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   async redirects() {
     return [
-      // Bolt reconciliation moved under Configurations; keep old links and bookmarks working.
-      { source: "/bolt-reconciliations", destination: "/configurations/bolt-reconciliations", permanent: true },
-      { source: "/bolt-reconciliations/:id", destination: "/configurations/bolt-reconciliations/:id", permanent: true },
+      // Bolt export uploads were removed: Bolt cash now comes from the Bolt API. Old links land on Bolt vs DVA.
+      { source: "/bolt-reconciliations/:path*", destination: "/bolt-variance", permanent: false },
+      { source: "/configurations/bolt-reconciliations/:path*", destination: "/bolt-variance", permanent: false },
     ];
   },
 };
