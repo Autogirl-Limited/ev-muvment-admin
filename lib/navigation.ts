@@ -17,6 +17,7 @@ export type NavIcon =
   | "tracking"
   | "configurations"
   | "pickupRequests"
+  | "paymentHolds"
   | "dropOffMonitor"
   | "leaderboard"
   | "rides";
@@ -101,6 +102,12 @@ export const NAVIGATION: NavSection[] = [
         label: "Drop-off monitor",
         href: "/drop-off-monitor",
         icon: "dropOffMonitor",
+        roles: ["ADMIN", "ACCOUNT_OFFICER", "RELATIONSHIP_OFFICER"],
+      },
+      {
+        label: "Payment holds",
+        href: "/payment-holds",
+        icon: "paymentHolds",
         roles: ["ADMIN", "ACCOUNT_OFFICER", "RELATIONSHIP_OFFICER"],
       },
       {
