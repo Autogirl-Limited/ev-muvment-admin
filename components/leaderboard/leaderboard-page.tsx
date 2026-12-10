@@ -68,7 +68,7 @@ const METRICS: Metrics = {
     label: "Earnings / hour",
     short: "Per hour",
     phrase: "earnings per hour",
-    hint: "Naira received on shift days ÷ hours on shift (pick-up start to drop-off submit)",
+    hint: "Naira received on days online ÷ hours online on Bolt (waiting for a ride or on one)",
     value: (entry) => entry.earnings_per_hour,
     format: (value) => `${naira(value)}/h`,
   },
@@ -96,7 +96,7 @@ const BOLT_METRICS: Metrics = {
     label: "Fares / hour",
     short: "Per hour",
     phrase: "fares per hour",
-    hint: "Fares on shift days ÷ hours on shift (pick-up start to drop-off submit)",
+    hint: "Fares on days online ÷ hours online on Bolt (waiting for a ride or on one)",
     value: (entry) => entry.earnings_per_hour,
     format: (value) => `${naira(value)}/h`,
   },
@@ -469,13 +469,13 @@ function RankingRow({ entry, metric, metrics, bolt, max }: { entry: LeaderboardE
           {metric === "PAYMENTS" && entry.payment_count > 0 && <span className="block text-xs text-muted">avg {naira(entry.average_payment)}</span>}
         </MetricCell>
         <MetricCell active={metric === "EARNINGS_PER_HOUR"} value={entry.earnings_per_hour} max={max}>
-          <span className="text-sm" title={entry.earnings_per_hour === null ? "Needs at least 1 hour of recorded shifts" : undefined}>
+          <span className="text-sm" title={entry.earnings_per_hour === null ? "Needs at least 1 hour online on Bolt, and a linked Bolt account" : undefined}>
             {entry.earnings_per_hour === null ? "–" : `${naira(entry.earnings_per_hour)}/h`}
           </span>
         </MetricCell>
         <div className="text-right text-sm tabular-nums text-muted">
           {hours(entry.hours_worked)}
-          <span className="block text-xs">{entry.shift_days} {entry.shift_days === 1 ? "shift" : "shifts"}</span>
+          <span className="block text-xs">{entry.shift_days} {entry.shift_days === 1 ? "day" : "days"}</span>
         </div>
         <div className="text-right text-sm tabular-nums text-muted">{entry.active_days}</div>
       </div>
@@ -508,8 +508,8 @@ function RankingSkeleton() {
 function exportBoard(board: Leaderboard) {
   const bolt = board.source !== "DVA";
   const header = bolt
-    ? ["Rank", "Previous rank", "Driver", "Username", "Vehicle", "Bolt rides", "Fares (NGN)", "Average fare (NGN)", "Hours on shift", "Shifts", "Fares per hour (NGN)", "Active days", "Last ride"]
-    : ["Rank", "Previous rank", "Driver", "Username", "Vehicle", "DVA payments", "Total earned (NGN)", "Average payment (NGN)", "Hours on shift", "Shifts", "Earnings per hour (NGN)", "Active days", "Last payment"];
+    ? ["Rank", "Previous rank", "Driver", "Username", "Vehicle", "Bolt rides", "Fares (NGN)", "Average fare (NGN)", "Hours online", "Days online", "Fares per hour (NGN)", "Active days", "Last ride"]
+    : ["Rank", "Previous rank", "Driver", "Username", "Vehicle", "DVA payments", "Total earned (NGN)", "Average payment (NGN)", "Hours online", "Days online", "Earnings per hour (NGN)", "Active days", "Last payment"];
   const rows: Cell[][] = board.entries.map((entry) => [
     { kind: "number", value: entry.rank, format: "integer" },
     { kind: "number", value: entry.previous_rank, format: "integer" },
@@ -606,7 +606,7 @@ export function LeaderboardPage() {
         showBackLink={false}
         icon="trophy"
         title="Driver leaderboard"
-        description="Who is bringing in the most over any day, week, month or range: ranked by DVA payments or Bolt rides, total earned, or earnings per hour on shift."
+        description="Who is bringing in the most over any day, week, month or range: ranked by DVA payments or Bolt rides, total earned, or earnings per hour online."
         actions={
           <>
             <Button
@@ -734,7 +734,7 @@ export function LeaderboardPage() {
               value={totals?.earnings_per_hour != null ? `${naira(totals.earnings_per_hour)}/h` : "–"}
               loading={loading}
             >
-              <p className="mt-1 text-xs text-muted">{hours(totals?.hours_worked ?? 0)} on shift</p>
+              <p className="mt-1 text-xs text-muted">{hours(totals?.hours_worked ?? 0)} online</p>
             </StatCard>
             <StatCard label={bolt ? "No rides" : "No payments"} value={count.format(totals?.drivers_without_payments ?? 0)} loading={loading}>
               <p className="mt-1 text-xs text-muted">{bolt ? "Active drivers with no matching Bolt rides" : "Active drivers, nothing received"}</p>
@@ -806,8 +806,9 @@ export function LeaderboardPage() {
               <p className="flex items-start gap-2 px-1 text-xs text-muted">
                 <Icon name="info" className="mt-px size-3.5 shrink-0" />
                 <span>
-                  Hours on shift run from the pick-up checklist to the submitted drop-off checklist on the same day, so today&apos;s shift counts once
-                  the driver drops off. {bolt ? "Fares per hour only uses fares from those shift days" : "Earnings per hour only uses money received on those shift days"}, and needs at least an hour of shifts.
+                  Hours are the time Bolt reports each driver was online: waiting for a ride or on one, with breaks left out. Today&apos;s hours update
+                  every time Bolt is synced. {bolt ? "Fares per hour only uses fares from days the driver was online" : "Earnings per hour only uses money received on days the driver was online"}, needs at least an hour online, and
+                  is blank for a driver who is not linked to a Bolt account.
                   {bolt && " Bolt rides count on the Lagos day they finished."} Arrows
                   and percentages compare with the same number of days just before ({board ? shortRange(board.previous_date_from, board.previous_date_to) : "the period before"}).
                 </span>
