@@ -88,4 +88,9 @@ export interface Passkey {
   name: string;
   created_at: string;
   last_used_at: string | null;
+  /** The web address it signs in to; a passkey only works on that one site. */
+  site?: string;
 }
+
+/** `PASSKEY` = the device's fingerprint, face or screen lock. */
+export type LoginMethod = "PASSWORD" | "PASSKEY";

@@ -21,6 +21,8 @@ export const queryKeys = {
   dvaProviders: ["payments", "dva-providers"] as const,
   /** Whether a driver's BVN / NIN is on file (`GET /users/{id}/kyc`). Under `users`, so refreshing people refreshes it. */
   driverKyc: (userId: string) => ["users", "kyc", userId] as const,
+  /** Devices a user can sign in from by fingerprint / face (`GET /users/{id}/passkeys`). Under `users`, like KYC. */
+  userPasskeys: (userId: string) => ["users", "passkeys", userId] as const,
   /** Admin: which 2FA methods the platform offers (`GET /auth-settings/two-factor-methods`). */
   authMethodSettings: ["auth-settings", "two-factor-methods"] as const,
   dashboard: {

@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { AccessDenied } from "@/components/dashboard/access-denied";
 import { ConfigPageHeader, EmptyState, ErrorState, Icon, SearchInput, SkeletonRows } from "@/components/dashboard/screen-kit";
+import { LastSignInCell, LastSignInTag } from "@/components/people/driver-sign-in";
 import { ActiveBadge, Avatar, ShiftBadge } from "@/components/people/people-parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,11 +19,12 @@ import { useCurrentUser } from "@/lib/query/user";
 import { useRoster } from "@/lib/query/users";
 
 const PAGE_SIZE = 20;
-// The bank column only earns its space from xl up; below that the row stays readable without it.
-const ROW_GRID = "md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_6.5rem_7.5rem_6rem] xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_6.5rem_7.5rem_minmax(0,1.1fr)_6rem]";
+// The bank column only earns its space from xl up, and last sign-in from 87.5rem (1400px; below that it sits under
+// the driver's name), so names stay readable.
+const ROW_GRID = "md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_6.5rem_7.5rem_6rem] xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_6.5rem_7.5rem_minmax(0,1.1fr)_6rem] min-[87.5rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_6.5rem_7.5rem_minmax(0,1.1fr)_7rem_6rem]";
 
 type View = "all" | "on-shift" | "no-vehicle" | "no-bank" | "inactive";
-type Sort = "newest" | "name" | "wallet";
+type Sort = "newest" | "name" | "wallet" | "sign-in";
 
 const VIEWS: Record<View, { label: string; test: (driver: ManagedUser) => boolean }> = {
   all: { label: "All drivers", test: () => true },
@@ -36,6 +38,7 @@ const SORTS: Record<Sort, { label: string; compare: (a: ManagedUser, b: ManagedU
   newest: { label: "Newest first", compare: (a, b) => b.created_at.localeCompare(a.created_at) },
   name: { label: "Name A to Z", compare: (a, b) => fullName(a).localeCompare(fullName(b)) },
   wallet: { label: "Wallet: high to low", compare: (a, b) => b.ev_wallet_balance - a.ev_wallet_balance },
+  "sign-in": { label: "Latest sign-in", compare: (a, b) => (b.last_login_at ?? "").localeCompare(a.last_login_at ?? "") },
 };
 
 function matches(driver: ManagedUser, term: string) {
@@ -157,6 +160,7 @@ export function DriversPage() {
               <span>Shift</span>
               <span className="text-right">Wallet</span>
               <span className="hidden xl:block">Bank account</span>
+              <span className="hidden min-[87.5rem]:block">Last sign-in</span>
               <span>Status</span>
             </div>
             <ul className="divide-y divide-border">
@@ -168,6 +172,7 @@ export function DriversPage() {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{fullName(driver)}</p>
                         <p className="truncate text-xs text-muted">@{driver.username}{driver.phone_number ? ` · ${driver.phone_number}` : ""}</p>
+                        <div className="mt-0.5 hidden text-xs text-muted md:block min-[87.5rem]:hidden"><LastSignInTag user={driver} /></div>
                       </div>
                     </div>
                     <div className="min-w-0 text-sm">
@@ -194,6 +199,10 @@ export function DriversPage() {
                       ) : (
                         <Badge tone="danger">No account</Badge>
                       )}
+                    </div>
+                    <div className="flex items-baseline gap-2 md:hidden min-[87.5rem]:block">
+                      <span className="text-xs text-muted md:hidden">Last sign-in</span>
+                      <LastSignInCell user={driver} />
                     </div>
                     <div><ActiveBadge active={driver.is_active} /></div>
                   </Link>
