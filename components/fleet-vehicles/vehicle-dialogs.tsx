@@ -14,7 +14,7 @@ import { Modal, ModalActions } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
-import type { ChecklistLocation } from "@/lib/api/checklists-groups";
+import type { ChecklistPoint } from "@/lib/api/checklists-groups";
 import {
   assignDriver,
   deleteVehicle,
@@ -82,8 +82,19 @@ interface PlaceDetails {
   };
 }
 
-function formatLocation(location: ChecklistLocation | ChecklistLocationOverride | null) {
-  if (!location) return "No location configured";
+/** The checklist points a vehicle without its own location can use for a phase. */
+function formatPoints(points: ChecklistPoint[], phase: Phase) {
+  const usable = points.filter((point) => point[phase].enabled);
+  if (usable.length === 0) return "Anywhere";
+  return usable
+    .map((point) => {
+      const own = point[phase].window;
+      return own ? `${point.name} (${trimTime(own.start_time)} to ${trimTime(own.end_time)})` : point.name;
+    })
+    .join(", ");
+}
+
+function formatLocation(location: ChecklistLocationOverride) {
   const radius = location.radius_meters === null ? "default radius" : `${location.radius_meters.toLocaleString("en-NG")} m`;
   return `${location.address} (${location.latitude}, ${location.longitude}; ${radius})`;
 }
@@ -193,7 +204,7 @@ function validateOverrides(form: OverrideForm) {
       if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) errors[`${phase}.latitude`] = "Latitude must be between -90 and 90.";
       if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) errors[`${phase}.longitude`] = "Longitude must be between -180 and 180.";
       if (radius !== null && (!Number.isInteger(radius) || radius < 20 || radius > 5000)) {
-        errors[`${phase}.radius`] = "Radius must be 20 to 5,000 m, or blank for the global radius.";
+        errors[`${phase}.radius`] = "Radius must be 20 to 5,000 m, or blank to use the first checklist point's.";
       }
     }
   }
@@ -264,7 +275,7 @@ function ChecklistOverridesEditor({ vehicle, onClose }: { vehicle: Vehicle; onCl
 
   return (
     <div className="space-y-5">
-      <Alert tone="info">Blank radius means this vehicle uses the global radius for that phase. Resetting a row makes the vehicle follow the global setting again.</Alert>
+      <Alert tone="info">Blank radius means this vehicle uses the radius of the first checklist point for that phase. Resetting a row makes the vehicle follow the global setting again.</Alert>
       {PHASES.map((phase) => {
         const item = form[phase];
         return (
@@ -272,11 +283,11 @@ function ChecklistOverridesEditor({ vehicle, onClose }: { vehicle: Vehicle; onCl
             <h3 className="font-semibold">{PHASE_LABEL[phase]}</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <Select label="Window" value={item.windowMode} onChange={(event) => update(phase, { windowMode: event.target.value as OverridePhaseForm["windowMode"] })}>
-                <option value="default">Use global window</option>
+                <option value="default">Use the state&apos;s times</option>
                 <option value="custom">Custom window</option>
               </Select>
               <Select label="Location" value={item.locationMode} onChange={(event) => update(phase, { locationMode: event.target.value as OverridePhaseForm["locationMode"] })}>
-                <option value="default">Use global location</option>
+                <option value="default">Use the checklist points</option>
                 <option value="custom">Custom location</option>
               </Select>
             </div>
@@ -422,7 +433,7 @@ function OverrideLocationFields({
           error={errors[`${phase}.latitude`]}
         />
         <Field label="Longitude" inputMode="decimal" value={item.longitude} onChange={(event) => onChange({ longitude: event.target.value })} error={errors[`${phase}.longitude`]} />
-        <Field label="Radius" inputMode="numeric" value={item.radius} onChange={(event) => onChange({ radius: event.target.value.replace(/[^\d]/g, "").slice(0, 4) })} error={errors[`${phase}.radius`]} hint="Blank uses the global radius." trailing={<span className="pr-2 text-xs text-muted">m</span>} />
+        <Field label="Radius" inputMode="numeric" value={item.radius} onChange={(event) => onChange({ radius: event.target.value.replace(/[^\d]/g, "").slice(0, 4) })} error={errors[`${phase}.radius`]} hint="Blank uses the first checklist point's radius." trailing={<span className="pr-2 text-xs text-muted">m</span>} />
       </div>
     </div>
   );
@@ -654,7 +665,6 @@ export function VehicleDetails({ id, isAdmin, canManageMaintenance, onClose, onE
                   const override = vehicle.checklist_overrides[phase];
                   const global = settings.data[phase];
                   const window = override.window ?? global;
-                  const location = override.location ?? global.location;
                   return (
                     <div key={phase} className="space-y-2 rounded-xl border border-border/70 p-3">
                       <p className="font-medium">{PHASE_LABEL[phase]}</p>
@@ -662,7 +672,7 @@ export function VehicleDetails({ id, isAdmin, canManageMaintenance, onClose, onE
                         {trimTime(window.start_time)} to {trimTime(window.end_time)} WAT
                       </ScheduleRow>
                       <ScheduleRow label="Location" custom={Boolean(override.location)}>
-                        {formatLocation(location)}
+                        {override.location ? formatLocation(override.location) : formatPoints(settings.data.points, phase)}
                       </ScheduleRow>
                     </div>
                   );

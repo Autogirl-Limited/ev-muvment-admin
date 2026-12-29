@@ -1,20 +1,20 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AccessDenied } from "@/components/dashboard/access-denied";
-import { ChecklistLocationEditor } from "@/components/configurations/checklist-location-editor";
+import { ChecklistPoints } from "@/components/configurations/checklist-points";
 import { ConfigPageHeader, ErrorState, Icon } from "@/components/dashboard/screen-kit";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Modal, ModalActions } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
+import { TimeField } from "@/components/ui/time-field";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
-import { updateChecklistSettings, type AIProvider, type ChecklistSettings } from "@/lib/api/checklists-groups";
+import type { AIProvider } from "@/lib/api/checklists-groups";
 import { updateChecklistSettingsFor, type StateChecklistSettings } from "@/lib/api/states";
 import {
   MAX_GRACE,
@@ -40,8 +40,8 @@ import { useStaffNames } from "@/lib/query/staff-names";
 import { useCurrentUser } from "@/lib/query/user";
 
 const PHASE_BLURB: Record<Phase, string> = {
-  pick_up: "When drivers collect their vehicle each morning.",
-  drop_off: "When drivers hand their vehicle back each evening.",
+  pick_up: "Collecting the vehicle in the morning",
+  drop_off: "Handing it back in the evening",
 };
 
 const CUSTOM_MODEL = "__custom__";
@@ -49,85 +49,25 @@ const CUSTOM_MODEL = "__custom__";
 const nowInLagos = () =>
   new Intl.DateTimeFormat("en-GB", { timeZone: LAGOS, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
 
-const timeInput =
-  "h-10 w-full rounded-lg border bg-surface px-3 text-sm tabular-nums outline-none transition pointer-coarse:h-11 pointer-coarse:text-base focus:border-brand focus:ring-3 focus:ring-brand/20";
-
 function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`rounded-lg border border-border bg-surface p-4 shadow-card sm:p-5 ${className}`}>{children}</section>;
 }
 
-function TimeField({ label, value, onChange, invalid }: { label: string; value: string; onChange: (value: string) => void; invalid: boolean }) {
-  const id = useId();
+function PhaseTimes({ phase, form, error, onChange }: { phase: Phase; form: PhaseForm; error?: string; onChange: (next: PhaseForm) => void }) {
+  const errorId = `standard-${phase}-error`;
   return (
-    <div className="min-w-0 space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium">{label}</label>
-      <input
-        id={id}
-        type="time"
-        step={60}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={invalid || undefined}
-        className={`${timeInput} ${invalid ? "border-danger" : "border-input"}`}
-      />
-    </div>
-  );
-}
-
-function PhaseCard({
-  phase,
-  form,
-  saved,
-  errors,
-  onChange,
-}: {
-  phase: Phase;
-  form: PhaseForm;
-  saved: ChecklistSettings;
-  errors: FormErrors;
-  onChange: (next: PhaseForm) => void;
-}) {
-  const label = PHASE_LABEL[phase];
-  const windowError = errors[`${phase}.window`];
-  const geofenced = saved[phase].location !== null;
-
-  return (
-    <Card className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
-            <Icon name={phase === "pick_up" ? "arrowUp" : "arrowDown"} className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold">{label}</h2>
-            <p className="text-sm text-muted">{PHASE_BLURB[phase]}</p>
-          </div>
-        </div>
-        <Badge tone={geofenced ? "brand" : "neutral"} dot>{geofenced ? "Geofenced" : "Not geofenced"}</Badge>
+    <fieldset className="min-w-0">
+      <legend className="flex items-center gap-2 text-sm font-semibold">
+        <Icon name={phase === "pick_up" ? "arrowUp" : "arrowDown"} className="size-4 text-brand" />
+        {PHASE_LABEL[phase]}
+      </legend>
+      <p className="mt-0.5 text-xs text-muted">{PHASE_BLURB[phase]}</p>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <TimeField label="Opens" value={form.start} onChange={(start) => onChange({ ...form, start })} invalid={Boolean(error)} describedBy={error ? errorId : undefined} />
+        <TimeField label="Closes" value={form.end} onChange={(end) => onChange({ ...form, end })} invalid={Boolean(error)} describedBy={error ? errorId : undefined} />
       </div>
-
-      <div>
-        <div className="grid grid-cols-2 gap-3">
-          <TimeField label="Opens" value={form.start} onChange={(start) => onChange({ ...form, start })} invalid={Boolean(windowError)} />
-          <TimeField label="Closes" value={form.end} onChange={(end) => onChange({ ...form, end })} invalid={Boolean(windowError)} />
-        </div>
-        <p className={`mt-1.5 text-xs ${windowError ? "text-danger" : "text-muted"}`}>
-          {windowError ?? "Nigeria time (WAT, UTC+1). Both times are inclusive."}
-        </p>
-      </div>
-
-      <ChecklistLocationEditor phase={phase} value={form.location} onChange={(location) => onChange({ ...form, location })} errors={errors} />
-    </Card>
-  );
-}
-
-function SummaryTile({ label, children, sub }: { label: string; children: ReactNode; sub?: ReactNode }) {
-  return (
-    <div className="min-w-0 rounded-lg bg-subtle/60 p-3.5">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="mt-1 break-words text-sm font-semibold">{children}</dd>
-      {sub && <p className="mt-0.5 truncate text-xs text-muted">{sub}</p>}
-    </div>
+      {error && <p id={errorId} className="mt-1.5 text-xs text-danger">{error}</p>}
+    </fieldset>
   );
 }
 
@@ -204,21 +144,43 @@ function StateTabs({
   states: { id: string; name: string }[];
   onSelect: (id: string | null) => void;
 }) {
-  const tabClass = (active: boolean) =>
-    `shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${active ? "bg-brand text-brand-foreground" : "bg-subtle text-muted hover:bg-subtle/70 hover:text-foreground"}`;
+  const tabs = [{ id: null, name: "Global default" }, ...states];
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = (tabs.findIndex((tab) => tab.id === stateId) + step + tabs.length) % tabs.length;
+    onSelect(tabs[next].id);
+    event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
+  };
+
   return (
-    <div role="tablist" aria-label="Checklist settings scope" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-      <button type="button" role="tab" aria-selected={stateId === null} className={tabClass(stateId === null)} onClick={() => onSelect(null)}>
-        Global default
-      </button>
-      {states.map((state) => (
-        <button key={state.id} type="button" role="tab" aria-selected={stateId === state.id} className={tabClass(stateId === state.id)} onClick={() => onSelect(state.id)}>
-          {state.name}
-        </button>
-      ))}
+    <div role="tablist" aria-label="Which settings to edit" onKeyDown={onKeyDown} className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 py-1">
+      {tabs.map((tab) => {
+        const active = tab.id === stateId;
+        return (
+          <button
+            key={tab.id ?? "global"}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            tabIndex={active ? 0 : -1}
+            onClick={() => onSelect(tab.id)}
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand pointer-coarse:py-2.5 ${
+              active ? "bg-brand text-brand-foreground" : "bg-subtle text-muted hover:text-foreground"
+            }`}
+          >
+            {tab.name}
+          </button>
+        );
+      })}
     </div>
   );
 }
+
+/** Same times, rules and AI choice? Points are saved separately, so they don't count. */
+const sameForm = (a: StateChecklistSettings, b: StateChecklistSettings) => JSON.stringify(toForm(a)) === JSON.stringify(toForm(b));
 
 /** Map an API failure back to form fields; anything left over is shown in the dialog. */
 function mapServerErrors(error: unknown): FormErrors {
@@ -232,11 +194,9 @@ function mapServerErrors(error: unknown): FormErrors {
   }
   if (error.status === 422) {
     for (const [path, issue] of Object.entries(error.fieldErrors)) {
-      const nested = /^(pick_up|drop_off)\.(?:location\.)?(start_time|end_time|address|latitude|longitude|radius_meters)$/.exec(path);
-      if (nested) {
-        const [, phase, field] = nested;
-        mapped[field === "start_time" || field === "end_time" ? `${phase}.window` : `${phase}.${field === "radius_meters" ? "radius" : field}`] ??= issue;
-      } else if (path === "grace_minutes") mapped.grace = issue;
+      const nested = /^(pick_up|drop_off)\./.exec(path);
+      if (nested) mapped[`${nested[1]}.window`] ??= issue;
+      else if (path === "grace_minutes") mapped.grace = issue;
       else if (path === "ai_model") mapped.model = issue;
     }
   }
@@ -253,9 +213,8 @@ export function ChecklistSettingsPage() {
   const stateId = url.get("state") || null;
 
   const states = useQuery({ ...configQueries.states({ page: 1, page_size: 100 }), enabled: isStaff });
-  // Fetched regardless of the active tab so a state tab can tell "inheriting" from "forked" by comparing ids.
   // No push channel for staff yet, so notice colleagues' edits by polling while the page is open.
-  const globalSettings = useQuery({ ...configQueries.checklistSettings(), enabled: isStaff, refetchInterval: 45_000 });
+  const globalSettings = useQuery({ ...configQueries.stateChecklistSettings(null), enabled: isStaff && stateId === null, refetchInterval: 45_000 });
   const stateSettings = useQuery({
     ...configQueries.stateChecklistSettings(stateId),
     enabled: isStaff && stateId !== null,
@@ -265,10 +224,12 @@ export function ChecklistSettingsPage() {
   const settings = stateId === null ? globalSettings : stateSettings;
   const latest = settings.data;
   const activeState = stateId ? states.data?.items.find((item) => item.id === stateId) : null;
-  const isForked = stateId !== null && Boolean(latest && globalSettings.data && latest.id !== globalSettings.data.id);
+  const inherited = stateId !== null && latest?.state_id === null;
+
+  const scopeName = stateId === null ? "the global default" : (activeState?.name ?? "this state");
 
   // `baseline` is the saved settings the form was built from; the form is the user's working copy.
-  const [baseline, setBaseline] = useState<ChecklistSettings | null>(null);
+  const [baseline, setBaseline] = useState<StateChecklistSettings | null>(null);
   const [form, setForm] = useState<SettingsForm | null>(null);
   const [serverErrors, setServerErrors] = useState<FormErrors>({});
   const [confirming, setConfirming] = useState(false);
@@ -288,22 +249,26 @@ export function ChecklistSettingsPage() {
     setDialogError(null);
   }
 
-  // Adopt the newest settings when there are no unsaved edits (first load, or a colleague saved).
-  if (latest && (!baseline || (!dirty && latest.updated_at !== baseline.updated_at))) {
+  // Adopt the newest settings when there are no unsaved edits (first load, or a colleague saved),
+  // or when only the points changed, which the form doesn't cover.
+  if (latest && latest !== baseline && (!baseline || !dirty || sameForm(latest, baseline))) {
     setBaseline(latest);
-    setForm(toForm(latest));
+    if (!baseline || !dirty) setForm(toForm(latest));
   }
-  const changedElsewhere = dirty && latest && baseline && latest.updated_at !== baseline.updated_at;
+  const changedElsewhere = dirty && latest && baseline && !sameForm(latest, baseline);
+
+  /** The response is the source of truth, so put it in the cache; states that follow the global default refetch. */
+  const adopt = (saved: StateChecklistSettings) => {
+    queryClient.setQueryData(queryKeys.stateChecklistSettings(stateId), saved);
+    queryClient.invalidateQueries({ queryKey: queryKeys.checklistSettings });
+  };
 
   const nameOf = useStaffNames([baseline?.updated_by, latest?.updated_by], isAdmin);
 
   const save = useMutation({
-    mutationFn: () => (stateId === null ? updateChecklistSettings(patch) : updateChecklistSettingsFor(stateId, patch)),
+    mutationFn: () => updateChecklistSettingsFor(stateId ?? undefined, patch),
     onSuccess: (saved) => {
-      // The response is the source of truth: put it in the cache and rebuild the form from it.
-      if (stateId === null) queryClient.setQueryData(queryKeys.checklistSettings, saved);
-      else queryClient.setQueryData(queryKeys.stateChecklistSettings(stateId), saved as StateChecklistSettings);
-      queryClient.invalidateQueries({ queryKey: queryKeys.checklistSettings });
+      adopt(saved);
       setBaseline(saved);
       setForm(toForm(saved));
       setServerErrors({});
@@ -312,7 +277,7 @@ export function ChecklistSettingsPage() {
       toast.success(
         stateId === null
           ? "Checklist settings saved. Drivers see the change now."
-          : `${activeState?.name ?? "This state"}'s checklist settings saved. Drivers linked to it see the change now.`,
+          : `${scopeName}'s checklist settings saved. Its drivers see the change now.`,
       );
     },
     onError: (error) => {
@@ -356,7 +321,7 @@ export function ChecklistSettingsPage() {
         <div className="mb-5"><StateTabs stateId={stateId} states={tabs} onSelect={selectState} /></div>
         <div role="status" aria-label="Loading" className="animate-pulse space-y-5">
           <div className="h-24 rounded-2xl bg-subtle" />
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <div className="h-96 rounded-2xl bg-subtle" />
             <div className="h-96 rounded-2xl bg-subtle" />
           </div>
@@ -373,32 +338,35 @@ export function ChecklistSettingsPage() {
   const changedBy = latest?.updated_by ? (nameOf(latest.updated_by) ?? "someone else") : "someone else";
   const providerChanged = form.provider !== baseline.ai_provider;
 
+  const { points } = baseline;
+  const following = (phase: Phase) => points.filter((point) => point[phase].enabled && !point[phase].window).length;
+  const anyOwnTimes = PHASES.some((phase) => points.some((point) => point[phase].enabled && point[phase].window));
+
   return (
     <div className="pb-24">
       <ConfigPageHeader
         icon="clipboard"
         title="Checklist settings"
-        description="When drivers can start their daily pick-up and drop-off checklists, where they must be, and which AI reads the photos."
+        description="Where drivers do their daily pick-up and drop-off checklists, when they can start, and which AI reads the photos."
       />
 
       <div className="mb-5"><StateTabs stateId={stateId} states={tabs} onSelect={selectState} /></div>
 
       <div className="space-y-5">
-        {activeState && (
-          <Alert tone="info">
-            {isForked ? (
-              <>
-                <strong className="font-semibold">{activeState.name}</strong> has its own checklist settings, last changed{" "}
-                {formatDateTime(baseline.updated_at)}{updatedBy ? ` by ${updatedBy}` : ""}.
-              </>
-            ) : (
-              <>
-                <strong className="font-semibold">{activeState.name}</strong> is currently following the global default. Saving any change here gives{" "}
-                {activeState.name} its own checklist settings from now on.
-              </>
-            )}
-          </Alert>
-        )}
+        <p className="text-sm text-muted">
+          {stateId === null ? (
+            "Used by every state that has no settings of its own, and by vehicles with no state."
+          ) : inherited ? (
+            <>
+              <strong className="font-semibold text-foreground">{scopeName} follows the global default.</strong> Changing anything here gives it its own settings.
+            </>
+          ) : (
+            <>
+              <strong className="font-semibold text-foreground">{scopeName} has its own settings.</strong> Changes to the global default don&apos;t affect it.
+            </>
+          )}{" "}
+          Last changed {formatDateTime(baseline.updated_at)}{updatedBy ? ` by ${updatedBy}` : ""}.
+        </p>
         {changedElsewhere && (
           <div role="status" className="flex flex-col gap-3 rounded-xl border border-border bg-subtle p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
             <p>
@@ -419,48 +387,30 @@ export function ChecklistSettingsPage() {
           </div>
         )}
 
-        <Card className="bg-subtle/30">
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <SummaryTile label="Pick-up window">
-              {baseline.pick_up.start_time.slice(0, 5)} – {baseline.pick_up.end_time.slice(0, 5)}
-            </SummaryTile>
-            <SummaryTile label="Drop-off window">
-              {baseline.drop_off.start_time.slice(0, 5)} – {baseline.drop_off.end_time.slice(0, 5)}
-            </SummaryTile>
-            <SummaryTile label="AI model in use" sub={`${PROVIDER_LABEL[baseline.ai_provider]}${baseline.ai_model ? "" : " (default)"}`}>
-              <span className="font-mono">{baseline.ai_model_in_use}</span>
-            </SummaryTile>
-            <SummaryTile label="Last updated" sub={updatedBy ? `by ${updatedBy}` : "Never edited"}>
-              {formatDateTime(baseline.updated_at)}
-            </SummaryTile>
-          </dl>
-        </Card>
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="min-w-0 space-y-5">
+            <Card className="space-y-5">
+              <div>
+                <h2 className="text-base font-semibold">{stateId === null ? "Default times" : "State times"}</h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  Every point follows these unless it has its own times. Nigeria time, 24-hour clock.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                {PHASES.map((phase) => (
+                  <PhaseTimes key={phase} phase={phase} form={form[phase]} error={errors[`${phase}.window`]} onChange={(next) => edit({ ...form, [phase]: next })} />
+                ))}
+              </div>
+            </Card>
 
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(21rem,0.55fr)]">
-          <section className="space-y-3">
-            <div className="px-1">
-              <h2 className="text-base font-semibold">Schedule and location</h2>
-              <p className="mt-0.5 text-sm text-muted">Set the windows and optional geofences drivers must use for each checklist.</p>
-            </div>
-            <div className="grid items-start gap-5 2xl:grid-cols-2">
-              {PHASES.map((phase) => (
-                <PhaseCard
-                  key={phase}
-                  phase={phase}
-                  form={form[phase]}
-                  saved={baseline}
-                  errors={errors}
-                  onChange={(next) => edit({ ...form, [phase]: next })}
-                />
-              ))}
-            </div>
-          </section>
+            <ChecklistPoints key={stateId ?? "global"} settings={baseline} stateId={stateId} scopeName={scopeName} inherited={inherited} onSaved={adopt} />
+          </div>
 
           <aside className="space-y-5">
             <Card className="space-y-4">
               <div>
-                <h2 className="text-base font-semibold">Rules</h2>
-                <p className="mt-0.5 text-sm text-muted">A small buffer for checklists already in progress.</p>
+                <h2 className="text-base font-semibold">Finishing late</h2>
+                <p className="mt-0.5 text-sm text-muted">Extra time to finish a checklist that was started before closing.</p>
               </div>
               <Field
                 label="Grace period"
@@ -532,7 +482,10 @@ export function ChecklistSettingsPage() {
         </ul>
         {warnings.map((warning) => <Alert key={warning} tone="error">{warning}</Alert>)}
         <p className="text-sm text-muted">
-          These apply to checklists started from now on. Checklists already started keep their old window and location. Drivers are notified live.
+          {anyOwnTimes && (patch.pick_up || patch.drop_off)
+            ? `New times apply to the points that follow them (${PHASES.filter((phase) => patch[phase]).map((phase) => `${following(phase)} for ${PHASE_LABEL[phase].toLowerCase()}`).join(", ")}). Points with their own times don't change. `
+            : ""}
+          Checklists already started keep their old times. Drivers are notified live.
         </p>
         {dialogError && <Alert tone="error">{dialogError}</Alert>}
         <ModalActions>
