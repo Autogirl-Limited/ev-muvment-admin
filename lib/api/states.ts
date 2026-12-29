@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api/browser";
-import type { AIProvider, ChecklistSettings, UpdateChecklistSettingsRequest } from "@/lib/api/checklists-groups";
+import type { AIProvider, ChecklistPointInput, ChecklistSettings, UpdateChecklistSettingsRequest } from "@/lib/api/checklists-groups";
 import { toQuery, type ListCatalogueParams } from "@/lib/api/configuration";
 import type { Paginated } from "@/lib/api/staff";
 
@@ -9,7 +9,9 @@ import type { Paginated } from "@/lib/api/staff";
  *
  * Precedence for a vehicle's effective checklist settings:
  *   one-day schedule override > vehicle's standing override > the vehicle's
- *   state's settings (if customised) > the global default (state_id: null).
+ *   checklist point's own times > the vehicle's state's settings (if
+ *   customised) > the global default (state_id: null).
+ * See also ev-muvment-api/docs/2026/12/29/checklist-points-api.md.
  */
 
 export interface CountryRef {
@@ -73,6 +75,22 @@ export function getChecklistSettingsFor(stateId: string | undefined, signal?: Ab
 
 export function updateChecklistSettingsFor(stateId: string | undefined, patch: UpdateChecklistSettingsRequest) {
   return apiFetch<StateChecklistSettings>(`/checklist-settings${toQuery({ stateId })}`, { method: "PATCH", body: patch });
+}
+
+/**
+ * Checklist points. Each call returns the full updated settings. Adding to a
+ * state that still follows the global default gives it its own copy first.
+ */
+export function addChecklistPoint(stateId: string | undefined, input: ChecklistPointInput) {
+  return apiFetch<StateChecklistSettings>(`/checklist-settings/points${toQuery({ stateId })}`, { method: "POST", body: input });
+}
+
+export function replaceChecklistPoint(id: string, input: ChecklistPointInput) {
+  return apiFetch<StateChecklistSettings>(`/checklist-settings/points/${id}`, { method: "PUT", body: input });
+}
+
+export function deleteChecklistPoint(id: string) {
+  return apiFetch<StateChecklistSettings>(`/checklist-settings/points/${id}`, { method: "DELETE" });
 }
 
 export type { AIProvider };

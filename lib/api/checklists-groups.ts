@@ -6,6 +6,8 @@ import type { Paginated } from "@/lib/api/staff";
 export type AIProvider = "DEEPSEEK" | "GEMINI" | "OPENAI";
 
 export interface ChecklistLocation {
+  /** The checklist point's name. */
+  name?: string | null;
   address: string;
   latitude: number;
   longitude: number;
@@ -16,8 +18,37 @@ export interface PhaseSettings {
   /** "HH:MM:SS", Nigeria wall-clock time (UTC+1). */
   start_time: string;
   end_time: string;
-  /** `null` means the phase is not geofenced. */
+  /** Only the first point that serves the phase; use `points`. `null` means the phase is not geofenced. */
   location: ChecklistLocation | null;
+}
+
+export interface PointWindow {
+  start_time: string;
+  end_time: string;
+}
+
+export interface PointPhase {
+  /** Whether drivers can do this checklist at the point. */
+  enabled: boolean;
+  /** The point's own times; `null` follows the settings it belongs to. */
+  window: PointWindow | null;
+}
+
+/** A place drivers can do their pick-up and/or drop-off checklist. */
+export interface ChecklistPointInput {
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  radius_meters: number;
+  pick_up: PointPhase;
+  drop_off: PointPhase;
+}
+
+export interface ChecklistPoint extends ChecklistPointInput {
+  id: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface ChecklistSettings {
@@ -26,6 +57,8 @@ export interface ChecklistSettings {
   updated_at: string;
   pick_up: PhaseSettings;
   drop_off: PhaseSettings;
+  /** Oldest first. A driver can use any point that serves the phase. */
+  points: ChecklistPoint[];
   grace_minutes: number;
   ai_provider: AIProvider;
   /** The override staff set; `null` means the provider's default model. */
@@ -38,13 +71,11 @@ export interface ChecklistSettings {
 export interface UpdatePhaseSettings {
   start_time?: string;
   end_time?: string;
-  /** Object sets it, `null` CLEARS it, omitted leaves it alone. */
-  location?: { address: string; latitude: number; longitude: number; radius_meters?: number } | null;
 }
 
 /**
- * Unlike the other PATCH endpoints, `null` is meaningful here (`location: null`
- * clears, `ai_model: null` resets), so this body must be sent exactly as built.
+ * Unlike the other PATCH endpoints, `null` is meaningful here (`ai_model: null`
+ * resets), so this body must be sent exactly as built.
  */
 export interface UpdateChecklistSettingsRequest {
   pick_up?: UpdatePhaseSettings;
@@ -56,10 +87,6 @@ export interface UpdateChecklistSettingsRequest {
 
 export function getChecklistSettings(signal?: AbortSignal) {
   return apiFetch<ChecklistSettings>("/checklist-settings", { signal });
-}
-
-export function updateChecklistSettings(patch: UpdateChecklistSettingsRequest) {
-  return apiFetch<ChecklistSettings>("/checklist-settings", { method: "PATCH", body: patch });
 }
 
 // ---------- Groups ----------

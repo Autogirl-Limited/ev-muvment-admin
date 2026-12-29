@@ -526,7 +526,7 @@ function ChecklistDetail({
           <section className="rounded-xl border border-border p-4">
             <h3 className="font-semibold">Location & schedule</h3>
             {checklist.expected_location && (
-              <p className="mt-1 text-sm text-muted">Expected at {checklist.expected_location.address}</p>
+              <p className="mt-1 text-sm text-muted">Expected at {checklist.expected_location.name ? `${checklist.expected_location.name}, ` : ""}{checklist.expected_location.address}</p>
             )}
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <LocationChip label="At start" snapshot={checklist.start_location} radiusMeters={checklist.expected_location?.radius_meters} />

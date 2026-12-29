@@ -143,7 +143,7 @@ export function ConfigurationsHub() {
           href="/configurations/checklist-settings"
           icon="clipboard"
           title="Checklist settings"
-          description="Set when drivers can start their daily pick-up and drop-off checklists, where they must be, and which AI reads the photos."
+          description="Set the points where drivers do their daily pick-up and drop-off checklists, their times, and which AI reads the photos."
           stats={[
             { label: "Pick-up", value: checklist.data ? `${checklist.data.pick_up.start_time.slice(0, 5)}–${checklist.data.pick_up.end_time.slice(0, 5)}` : undefined },
             { label: "Drop-off", value: checklist.data ? `${checklist.data.drop_off.start_time.slice(0, 5)}–${checklist.data.drop_off.end_time.slice(0, 5)}` : undefined },

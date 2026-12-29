@@ -30,6 +30,8 @@ export interface ChecklistLocationSnapshot {
 }
 
 export interface ChecklistExpectedLocation {
+  /** The checklist point it was started at; `null` for a vehicle's own location or older checklists. */
+  name?: string | null;
   address: string;
   latitude: number;
   longitude: number;
