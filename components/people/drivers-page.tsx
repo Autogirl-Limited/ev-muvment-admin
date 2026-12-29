@@ -19,6 +19,7 @@ import { useCurrentUser } from "@/lib/query/user";
 import { useRoster } from "@/lib/query/users";
 
 const PAGE_SIZE = 20;
+const HEADER_LINK = "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-2 text-sm sm:px-4 font-medium transition hover:bg-subtle pointer-coarse:h-11 sm:pointer-coarse:text-base";
 // The bank column only earns its space from xl up, and last sign-in from 87.5rem (1400px; below that it sits under
 // the driver's name), so names stay readable.
 const ROW_GRID = "md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_6.5rem_7.5rem_6rem] xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_6.5rem_7.5rem_minmax(0,1.1fr)_6rem] min-[87.5rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_6.5rem_7.5rem_minmax(0,1.1fr)_7rem_6rem]";
@@ -99,10 +100,16 @@ export function DriversPage() {
         title="Drivers"
         description="Everyone driving for Autogirl: their vehicle, shift, wallet and bank account in one place."
         actions={
-          <Link href="/admin/driver-applications" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-medium transition hover:bg-subtle pointer-coarse:h-11 pointer-coarse:text-base">
-            <Icon name="clipboard" className="size-4" />
-            Driver applications
-          </Link>
+          <>
+            <Link href="/drivers/recycle-bin" className={HEADER_LINK}>
+              <Icon name="trash" className="size-4" />
+              Recycle bin
+            </Link>
+            <Link href="/admin/driver-applications" className={HEADER_LINK}>
+              <Icon name="clipboard" className="size-4" />
+              Driver applications
+            </Link>
+          </>
         }
       />
 

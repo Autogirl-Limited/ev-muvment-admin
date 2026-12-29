@@ -37,7 +37,7 @@ import { useUrlState } from "@/lib/hooks/use-url-state";
 import { queryKeys } from "@/lib/query/keys";
 import { useFleetBalance } from "@/lib/query/lotgrids";
 import { useCurrentUser } from "@/lib/query/user";
-import { useRoster } from "@/lib/query/users";
+import { useDriverDirectory } from "@/lib/query/users";
 import { useToast } from "@/components/ui/toast";
 
 const STATUSES: AllocationStatus[] = ["PENDING_PAYMENT", "AWAITING_ALLOCATION", "COMPLETED", "CANCELLED", "EXPIRED"];
@@ -150,9 +150,11 @@ export function EVWalletPage() {
     enabled: isAdmin,
   });
 
-  // The full roster, so names resolve for every driver rather than only the first page of them.
-  const roster = useRoster("DRIVER", isAdmin);
-  const driverMap = useMemo(() => new Map<string, DriverOption>((roster.data ?? []).map((driver) => [driver.id, driver])), [roster.data]);
+  // The full roster plus any deleted driver on show, so every name resolves.
+  const driverMap: Map<string, DriverOption> = useDriverDirectory(
+    [...(ledgerQuery.data?.items ?? []), ...(queueQuery.data?.items ?? [])].map((allocation) => allocation.user_id).concat(userId || []),
+    isAdmin,
+  );
   const queue = useMemo(
     () => [...(queueQuery.data?.items ?? [])].sort((a, b) => new Date(a.paid_at ?? a.created_at).getTime() - new Date(b.paid_at ?? b.created_at).getTime()),
     [queueQuery.data],

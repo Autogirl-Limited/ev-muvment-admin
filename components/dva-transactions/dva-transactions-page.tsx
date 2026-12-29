@@ -29,7 +29,7 @@ import {
 } from "@/lib/api/staff";
 import { queryKeys } from "@/lib/query/keys";
 import { useCurrentUser } from "@/lib/query/user";
-import { useRoster } from "@/lib/query/users";
+import { useDriverDirectory } from "@/lib/query/users";
 import { usePaystackAccountsEnabled } from "@/lib/query/payments";
 
 const PAGE_SIZE = 20;
@@ -307,8 +307,8 @@ export function DvaTransactionsPage() {
     retry: false,
   });
 
-  // Names for every driver (admin only), so labels don't depend on what the driver finder searched.
-  const roster = useRoster("DRIVER", isAdmin);
+  // Names for every driver on show, deleted ones too (admin only), so labels don't depend on what the driver finder searched.
+  const directory = useDriverDirectory([...(transactions.data?.items ?? []).map((tx) => tx.user_id), userId ?? ""], isAdmin);
 
   const detail = useQuery({
     queryKey: queryKeys.dvaTransactions.detail(selectedId ?? ""),
@@ -346,7 +346,7 @@ export function DvaTransactionsPage() {
 
   const invalidRange = dateFrom && dateTo && dateFrom > dateTo;
   const driverNames = new Map(
-    [...(roster.data ?? []), ...(drivers.data?.items ?? [])].map((driver) => [
+    [...directory.values(), ...(drivers.data?.items ?? [])].map((driver) => [
       driver.id,
       `${driver.first_name} ${driver.last_name}`.trim() || driver.username,
     ]),
