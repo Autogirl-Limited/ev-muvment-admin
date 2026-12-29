@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { STAFF_ROLES, deleteUser, getUser, listAllUsers, updateUser, type ManagedUser, type StaffRole } from "@/lib/api/users";
+import { STAFF_ROLES, deleteUser, getUser, listAllUsers, listUserPasskeys, updateUser, type ManagedUser, type StaffRole } from "@/lib/api/users";
 import { CACHE } from "./cache";
 import { queryKeys } from "./keys";
 
@@ -32,6 +32,15 @@ export function useManagedUser(id: string, enabled = true) {
     queryKey: queryKeys.users.detail(id),
     queryFn: ({ signal }) => getUser(id, signal),
     enabled,
+    refetchOnWindowFocus: true,
+    ...CACHE.live,
+  });
+}
+
+export function useUserPasskeys(id: string) {
+  return useQuery({
+    queryKey: queryKeys.userPasskeys(id),
+    queryFn: ({ signal }) => listUserPasskeys(id, signal),
     refetchOnWindowFocus: true,
     ...CACHE.live,
   });

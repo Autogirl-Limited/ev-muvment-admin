@@ -1,7 +1,7 @@
 import { apiFetch } from "@/lib/api/browser";
 import { toQuery, type NamedRef } from "@/lib/api/configuration";
 import type { Paginated, VirtualAccount } from "@/lib/api/staff";
-import type { UserType } from "@/lib/api/types";
+import type { LoginMethod, Passkey, UserType } from "@/lib/api/types";
 
 export type StaffRole = Exclude<UserType, "DRIVER">;
 
@@ -51,6 +51,12 @@ export interface ManagedUser {
   virtual_accounts?: VirtualAccount[];
   vehicle: VehicleSummary | null;
   shift: boolean;
+  /** Last real sign-in (not a token refresh). `null` = none on record. */
+  last_login_at?: string | null;
+  /** `null` = unknown. */
+  last_login_method?: LoginMethod | null;
+  /** The passkey's name, for a `PASSKEY` sign-in. */
+  last_login_device?: string | null;
 }
 
 export interface ListUsersParams {
@@ -92,6 +98,11 @@ export async function listAllUsers(userType: UserType, signal?: AbortSignal) {
 
 export function getUser(id: string, signal?: AbortSignal) {
   return apiFetch<ManagedUser>(`/users/${id}`, { signal });
+}
+
+/** Every device this user can sign in from with a fingerprint, face or screen lock. */
+export function listUserPasskeys(id: string, signal?: AbortSignal) {
+  return apiFetch<Passkey[]>(`/users/${id}/passkeys`, { signal });
 }
 
 export function inviteStaff(input: InviteStaffRequest) {

@@ -10,6 +10,7 @@ import { EmptyState, Icon } from "@/components/dashboard/screen-kit";
 import { ActionMenu, type MenuAction } from "@/components/people/action-menu";
 import { ActiveBadge, Avatar, Card, CardLink, CopyButton, InfoRow, ShiftBadge } from "@/components/people/people-parts";
 import { DriverKycRow } from "@/components/people/driver-kyc";
+import { DriverSignInCard, LastSignInLine } from "@/components/people/driver-sign-in";
 import { DeleteUserDialog, ResetCredentialsDialog, ToggleActiveDialog } from "@/components/people/user-actions";
 import { AssignVehicleDialog, UnassignVehicleDialog } from "@/components/people/vehicle-dialogs";
 import { FreeGrantDialog } from "@/components/wallet/ev-wallet-page";
@@ -265,6 +266,7 @@ export function DriverDetailPage({ id }: { id: string }) {
               <span>@{driver.username}</span>
               {driver.phone_number && <span className="inline-flex items-center gap-1"><Icon name="phone" className="size-3.5" />{driver.phone_number}</span>}
               {driver.email && <span className="inline-flex min-w-0 items-center gap-1"><Icon name="mail" className="size-3.5 shrink-0" /><span className="truncate">{driver.email}</span></span>}
+              <LastSignInLine user={driver} />
             </p>
           </div>
         </div>
@@ -439,8 +441,9 @@ export function DriverDetailPage({ id }: { id: string }) {
           </Card>
         </div>
 
-        {/* Account */}
-        <aside className="space-y-5 lg:sticky lg:top-20">
+        {/* Sign-in + account */}
+        <aside className="space-y-5">
+          <DriverSignInCard driver={driver} />
           <Card title="Account" icon="user">
             <dl className="divide-y divide-border px-4 sm:px-5">
               <InfoRow label="Username">@{driver.username}</InfoRow>
