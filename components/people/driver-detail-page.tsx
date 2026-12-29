@@ -11,7 +11,8 @@ import { ActionMenu, type MenuAction } from "@/components/people/action-menu";
 import { ActiveBadge, Avatar, Card, CardLink, CopyButton, InfoRow, ShiftBadge } from "@/components/people/people-parts";
 import { DriverKycRow } from "@/components/people/driver-kyc";
 import { DriverSignInCard, LastSignInLine } from "@/components/people/driver-sign-in";
-import { DeleteUserDialog, ResetCredentialsDialog, ToggleActiveDialog } from "@/components/people/user-actions";
+import { EraseDriverDialog, MoveToBinDialog, RestoreDriverDialog } from "@/components/people/recycle-bin-dialogs";
+import { ResetCredentialsDialog, ToggleActiveDialog } from "@/components/people/user-actions";
 import { AssignVehicleDialog, UnassignVehicleDialog } from "@/components/people/vehicle-dialogs";
 import { FreeGrantDialog } from "@/components/wallet/ev-wallet-page";
 import { SandboxDriverBalanceDialog } from "@/components/configurations/lotgrids-page";
@@ -121,7 +122,7 @@ export function DriverDetailPage({ id }: { id: string }) {
   // Sandbox tools only exist on a LotGrids test key.
   const sandbox = useFleetBalance(isAdmin).data?.sandbox === true;
 
-  const [dialog, setDialog] = useState<"grant" | "sandbox" | "assign" | "unassign" | "credentials" | "active" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"grant" | "sandbox" | "assign" | "unassign" | "credentials" | "active" | "delete" | "restore" | "erase" | null>(null);
   const close = () => setDialog(null);
 
   // A staff id typed into /drivers/… belongs on the staff page.
@@ -229,6 +230,9 @@ export function DriverDetailPage({ id }: { id: string }) {
   const account = driver.virtual_account;
   const accounts = driverAccounts(driver);
   const hasPaystack = accounts.some((item) => item.provider === "PAYSTACK");
+  // Deleted drivers are read-only: only restoring or permanently deleting is possible.
+  const erased = Boolean(driver.erased_at);
+  const deleted = erased || Boolean(driver.deleted_at);
   const canGrant = driver.vehicle !== null;
   const since30 = daysAgoLagos(29);
   const today = lagosToday();
@@ -245,10 +249,32 @@ export function DriverDetailPage({ id }: { id: string }) {
 
   return (
     <div className="space-y-5">
-      <Link href="/drivers" className="inline-flex items-center gap-1.5 rounded-md py-1 text-sm font-medium text-muted transition hover:text-foreground pointer-coarse:py-2">
+      <Link href={deleted && !erased ? "/drivers/recycle-bin" : "/drivers"} className="inline-flex items-center gap-1.5 rounded-md py-1 text-sm font-medium text-muted transition hover:text-foreground pointer-coarse:py-2">
         <Icon name="arrowLeft" className="size-4" />
-        Drivers
+        {deleted && !erased ? "Recycle bin" : "Drivers"}
       </Link>
+
+      {deleted && (
+        <section aria-label="Deleted driver" className="flex flex-col gap-4 rounded-2xl border border-border bg-subtle/60 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <Icon name="trash" className="mt-0.5 size-5 shrink-0 text-muted" />
+            <div className="min-w-0 text-sm">
+              <p className="font-semibold">{erased ? "This driver was permanently deleted" : "This driver is in the recycle bin"}</p>
+              <p className="mt-0.5 text-muted">
+                {erased
+                  ? `Their personal details were removed on ${formatDateTime(driver.erased_at!)}. The records below are kept.`
+                  : `Deleted ${formatRelative(driver.deleted_at!).replace("Just", "just")}. They can't sign in, and nothing here can be changed until you restore them.`}
+              </p>
+            </div>
+          </div>
+          {!erased && (
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Button onClick={() => setDialog("restore")}><Icon name="refresh" className="size-4" />Restore</Button>
+              <Button variant="danger" onClick={() => setDialog("erase")}><Icon name="trash" className="size-4" />Delete permanently</Button>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Identity + actions */}
       <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -257,26 +283,34 @@ export function DriverDetailPage({ id }: { id: string }) {
           <div className="min-w-0">
             <h1 className="truncate text-2xl font-semibold tracking-tight">{name}</h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <ActiveBadge active={driver.is_active} />
-              <ShiftBadge onShift={driver.shift} />
-              {!driver.vehicle && driver.is_active && <Badge tone="danger">No vehicle</Badge>}
-              {!account && <Badge tone="danger">No bank account</Badge>}
+              {deleted ? (
+                <Badge>{erased ? "Permanently deleted" : "In recycle bin"}</Badge>
+              ) : (
+                <>
+                  <ActiveBadge active={driver.is_active} />
+                  <ShiftBadge onShift={driver.shift} />
+                  {!driver.vehicle && driver.is_active && <Badge tone="danger">No vehicle</Badge>}
+                  {!account && <Badge tone="danger">No bank account</Badge>}
+                </>
+              )}
             </div>
             <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-              <span>@{driver.username}</span>
+              {!erased && <span>@{driver.username}</span>}
               {driver.phone_number && <span className="inline-flex items-center gap-1"><Icon name="phone" className="size-3.5" />{driver.phone_number}</span>}
               {driver.email && <span className="inline-flex min-w-0 items-center gap-1"><Icon name="mail" className="size-3.5 shrink-0" /><span className="truncate">{driver.email}</span></span>}
-              <LastSignInLine user={driver} />
+              {!erased && <LastSignInLine user={driver} />}
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => setDialog("grant")} disabled={!canGrant} title={canGrant ? undefined : "Assign a vehicle first"}>
-            <Icon name="bolt" className="size-4" />
-            Record free grant
-          </Button>
-          <ActionMenu actions={menu} />
-        </div>
+        {!deleted && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => setDialog("grant")} disabled={!canGrant} title={canGrant ? undefined : "Assign a vehicle first"}>
+              <Icon name="bolt" className="size-4" />
+              Record free grant
+            </Button>
+            <ActionMenu actions={menu} />
+          </div>
+        )}
       </header>
 
       {/* Cross-feature KPIs, each jumping to the filtered screen */}
@@ -303,7 +337,7 @@ export function DriverDetailPage({ id }: { id: string }) {
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0 space-y-5">
           {/* Vehicle */}
-          <Card title="Vehicle" icon="car" action={driver.vehicle ? <CardLink href={`/fleet-vehicles?q=${encodeURIComponent(fullVehicle?.plate_number ?? driver.vehicle.name)}`}>Open in fleet</CardLink> : undefined}>
+          {!deleted && <Card title="Vehicle" icon="car" action={driver.vehicle ? <CardLink href={`/fleet-vehicles?q=${encodeURIComponent(fullVehicle?.plate_number ?? driver.vehicle.name)}`}>Open in fleet</CardLink> : undefined}>
             {driver.vehicle ? (
               <div className="space-y-4 p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -328,7 +362,7 @@ export function DriverDetailPage({ id }: { id: string }) {
                 </EmptyState>
               </div>
             )}
-          </Card>
+          </Card>}
 
           {/* Bank account */}
           <Card title="Bank account" icon="bank" action={<CardLink href={`/dva-transactions?userId=${id}&dateFrom=&dateTo=`}>All transfers</CardLink>}>
@@ -354,12 +388,14 @@ export function DriverDetailPage({ id }: { id: string }) {
                     {item.status !== "ACTIVE" && <Alert tone="error">This bank account is no longer active. Transfers into it won&apos;t reach the driver.</Alert>}
                   </div>
                 ))}
-                {paystackEnabled && !hasPaystack && (
+                {!deleted && paystackEnabled && !hasPaystack && (
                   <Button variant="secondary" onClick={() => askBank("PAYSTACK")}>
                     <Icon name="refresh" className="size-4" />Add extra Wema Bank account
                   </Button>
                 )}
               </div>
+            ) : deleted ? (
+              <p className="px-5 py-8 text-center text-sm text-muted">They never had a bank account.</p>
             ) : (
               <div className="p-2">
                 <EmptyState icon="bank" title="No bank account" action={<Button onClick={() => askBank("DEFAULT")}><Icon name="refresh" className="size-4" />Create bank account</Button>}>
@@ -367,7 +403,7 @@ export function DriverDetailPage({ id }: { id: string }) {
                 </EmptyState>
               </div>
             )}
-            <DriverKycRow userId={id} />
+            {!deleted && <DriverKycRow userId={id} />}
             <ConfirmDialog
               open={bankConfirm !== null}
               onClose={() => setBankConfirm(null)}
@@ -443,22 +479,23 @@ export function DriverDetailPage({ id }: { id: string }) {
 
         {/* Sign-in + account */}
         <aside className="space-y-5">
-          <DriverSignInCard driver={driver} />
+          {!erased && <DriverSignInCard driver={driver} />}
           <Card title="Account" icon="user">
             <dl className="divide-y divide-border px-4 sm:px-5">
-              <InfoRow label="Username">@{driver.username}</InfoRow>
+              <InfoRow label="Username">{erased ? "Removed" : `@${driver.username}`}</InfoRow>
               <InfoRow label="Email">
-                {driver.email ? <span className="inline-flex items-center gap-1">{driver.email}<CopyButton value={driver.email} label="Copy email" /></span> : "-"}
+                {driver.email ? <span className="inline-flex items-center gap-1">{driver.email}<CopyButton value={driver.email} label="Copy email" /></span> : erased ? "Removed" : "-"}
               </InfoRow>
               <InfoRow label="Phone">
-                {driver.phone_number ? <span className="inline-flex items-center gap-1">{driver.phone_number}<CopyButton value={driver.phone_number} label="Copy phone number" /></span> : "-"}
+                {driver.phone_number ? <span className="inline-flex items-center gap-1">{driver.phone_number}<CopyButton value={driver.phone_number} label="Copy phone number" /></span> : erased ? "Removed" : "-"}
               </InfoRow>
               <InfoRow label="Joined">{formatDateTime(driver.created_at)}</InfoRow>
-              <InfoRow label="Last updated">{formatDateTime(driver.updated_at)}</InfoRow>
-              <InfoRow label="Email OTP"><Badge tone={driver.two_factor_enabled ? "success" : "neutral"}>{driver.two_factor_enabled ? "On" : "Off"}</Badge></InfoRow>
-              <InfoRow label="Authenticator"><Badge tone={driver.totp_enabled ? "success" : "neutral"}>{driver.totp_enabled ? "On" : "Off"}</Badge></InfoRow>
+              {driver.deleted_at && <InfoRow label="Deleted">{formatDateTime(driver.deleted_at)}</InfoRow>}
+              {!deleted && <InfoRow label="Last updated">{formatDateTime(driver.updated_at)}</InfoRow>}
+              {!erased && <InfoRow label="Email OTP"><Badge tone={driver.two_factor_enabled ? "success" : "neutral"}>{driver.two_factor_enabled ? "On" : "Off"}</Badge></InfoRow>}
+              {!erased && <InfoRow label="Authenticator"><Badge tone={driver.totp_enabled ? "success" : "neutral"}>{driver.totp_enabled ? "On" : "Off"}</Badge></InfoRow>}
             </dl>
-            <p className="border-t border-border px-4 py-3 text-xs text-muted sm:px-5">Contact details can&apos;t be edited. Security flags can lag a few minutes.</p>
+            {!deleted && <p className="border-t border-border px-4 py-3 text-xs text-muted sm:px-5">Contact details can&apos;t be edited. Security flags can lag a few minutes.</p>}
           </Card>
         </aside>
       </div>
@@ -469,7 +506,9 @@ export function DriverDetailPage({ id }: { id: string }) {
       <UnassignVehicleDialog driver={dialog === "unassign" ? driver : null} onClose={close} />
       <ResetCredentialsDialog user={dialog === "credentials" ? driver : null} onClose={close} />
       <ToggleActiveDialog user={dialog === "active" ? driver : null} onClose={close} />
-      <DeleteUserDialog user={dialog === "delete" ? driver : null} onClose={close} onDeleted={() => router.replace("/drivers")} />
+      <RestoreDriverDialog driver={dialog === "restore" ? driver : null} onClose={close} />
+      <EraseDriverDialog driver={dialog === "erase" ? driver : null} onClose={close} onErased={() => router.replace("/drivers/recycle-bin")} />
+      <MoveToBinDialog driver={dialog === "delete" ? driver : null} onClose={close} onDeleted={() => router.replace("/drivers")} />
     </div>
   );
 }

@@ -21,9 +21,10 @@ import {
   type ChargeSessionStatus,
 } from "@/lib/api/charge-sessions";
 import { listDrivers } from "@/lib/api/staff";
-import { kwh } from "@/lib/format";
+import { fullName, kwh } from "@/lib/format";
 import { queryKeys } from "@/lib/query/keys";
 import { useCurrentUser } from "@/lib/query/user";
+import { useManagedUser } from "@/lib/query/users";
 
 const PAGE_SIZE = 20;
 const LAGOS = "Africa/Lagos";
@@ -295,6 +296,9 @@ export function ChargeSessionsPage() {
     retry: false,
   });
 
+  // Names the driver filter when it came from a link (deleted drivers included).
+  const filterDriver = useManagedUser(userId ?? "", isAdmin && Boolean(userId));
+
   const detail = useQuery({
     queryKey: queryKeys.chargeSessions.detail(selectedId ?? ""),
     queryFn: ({ signal }) => getChargeSession(selectedId!, signal),
@@ -314,7 +318,7 @@ export function ChargeSessionsPage() {
 
   const selected = detail.data;
   const updatedAt = sessions.dataUpdatedAt ? new Date(sessions.dataUpdatedAt) : null;
-  const selectedDriverLabel = userId ? (driverNames.get(userId) ?? shortId(userId)) : null;
+  const selectedDriverLabel = userId ? (driverNames.get(userId) ?? (filterDriver.data ? fullName(filterDriver.data) : shortId(userId))) : null;
 
   const applyDateRange = ({ from, to }: { from: string; to: string }) => {
     setDateFrom(from);

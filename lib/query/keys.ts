@@ -181,5 +181,7 @@ export const queryKeys = {
     usernameCheck: (username: string) => ["users", "username-check", username] as const,
     usernameSuggestions: (first: string, last: string) => ["users", "username-suggestions", first, last] as const,
     search: (searchTerm: string) => ["users", "search", searchTerm] as const,
+    recycleBin: (filters: object) => ["users", "recycle-bin", filters] as const,
+    recycleBinItem: (id: string) => ["users", "recycle-bin-item", id] as const,
   },
 };

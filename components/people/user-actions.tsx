@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,14 +10,11 @@ import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/browser";
 import { unassignDriver } from "@/lib/api/configuration";
-import { listDvaTransactions, sendDriverCredentials } from "@/lib/api/staff";
+import { sendDriverCredentials } from "@/lib/api/staff";
 import { STAFF_ROLES, type ManagedUser, type StaffRole } from "@/lib/api/users";
-import { listWalletAllocations } from "@/lib/api/wallet";
 import type { DeliveryChannel } from "@/lib/api/types";
 import { fullName } from "@/lib/format";
 import { ROLE_LABELS } from "@/lib/navigation";
-import { CACHE } from "@/lib/query/cache";
-import { queryKeys } from "@/lib/query/keys";
 import { useDeleteUser, useRefreshPeople, useUpdateUser } from "@/lib/query/users";
 
 const errorText = (error: unknown, fallback: string) => (error instanceof ApiError ? error.message : fallback);
@@ -219,7 +215,7 @@ function ChangeRoleBody({ user, onClose }: { user: ManagedUser; onClose: () => v
   );
 }
 
-// ---------- Delete ----------
+// ---------- Delete (staff only; drivers go through recycle-bin-dialogs) ----------
 export function DeleteUserDialog({ user, onClose, onDeleted }: DialogProps & { onDeleted: () => void }) {
   return (
     <Modal open={user !== null} onClose={onClose} title={user ? `Delete ${fullName(user)}?` : "Delete user"}>
@@ -233,22 +229,6 @@ function DeleteUserBody({ user, onClose, onDeleted }: { user: ManagedUser; onClo
   const toast = useToast();
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const isDriver = user.user_type === "DRIVER";
-
-  // Deleting a driver erases their money history; show exactly how much.
-  const allocations = useQuery({
-    queryKey: queryKeys.walletAllocations.list({ page: 1, page_size: 1, userId: user.id }),
-    queryFn: ({ signal }) => listWalletAllocations({ page: 1, page_size: 1, userId: user.id }, signal),
-    enabled: isDriver,
-    ...CACHE.live,
-  });
-  const transactions = useQuery({
-    queryKey: queryKeys.dvaTransactions.list({ page: 1, page_size: 1, userId: user.id }),
-    queryFn: ({ signal }) => listDvaTransactions({ page: 1, page_size: 1, userId: user.id }, signal),
-    enabled: isDriver,
-    ...CACHE.live,
-  });
-  const count = (value: number | undefined) => (value === undefined ? "…" : value.toLocaleString());
 
   const submit = () => {
     setError(null);
@@ -267,16 +247,9 @@ function DeleteUserBody({ user, onClose, onDeleted }: { user: ManagedUser; onClo
       <div className="space-y-2 text-sm text-muted">
         <p>This permanently erases:</p>
         <ul className="list-disc space-y-1 pl-5">
-          {isDriver && (
-            <>
-              <li><span className="font-medium text-foreground">{count(allocations.data?.pagination.total_items)}</span> wallet allocations and <span className="font-medium text-foreground">{count(transactions.data?.pagination.total_items)}</span> bank transfers (platform totals shrink)</li>
-              <li>Their bank account details here. The account itself is <span className="font-medium text-foreground">not</span> closed at the bank.</li>
-              {user.vehicle && <li>{user.vehicle.name} is freed and becomes unassigned.</li>}
-            </>
-          )}
           <li>Notifications, group memberships and sessions.</li>
         </ul>
-        <p>Their checklists, driver applications and audit references are kept, but no longer point to a person.</p>
+        <p>Records they created or approved are kept, but no longer point to a person.</p>
       </div>
       <Field label={`Type ${user.username} to confirm`} value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} />
       {error && <Alert tone="error">{error}</Alert>}

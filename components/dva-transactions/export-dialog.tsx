@@ -16,6 +16,7 @@ import {
   type ListDvaTransactionsParams,
 } from "@/lib/api/staff";
 import { downloadBlob, toCsv, toXlsx, type Cell, type Sheet } from "@/lib/export/spreadsheet";
+import { getUser } from "@/lib/api/users";
 import { fullName, naira } from "@/lib/format";
 import { useDebounced } from "@/lib/hooks/use-debounced";
 import { queryKeys } from "@/lib/query/keys";
@@ -270,6 +271,12 @@ export function ExportDialog({ onClose, isAdmin, generatedBy, initial }: ExportD
         setStatus({ state: "running", step: "Matching driver names", done: total, total });
         try {
           driverMap = await fetchAllDrivers(signal);
+          // Deleted drivers aren't in the list, but their transfers are.
+          const missing = [...new Set(rows.map((tx) => tx.user_id))].filter((id) => !driverMap.has(id));
+          const found = await pooled(missing.map((id) => () => getUser(id, signal).catch(() => null)), CONCURRENCY, () => {});
+          found.forEach((driver) => {
+            if (driver) driverMap.set(driver.id, { name: fullName(driver), username: driver.erased_at ? "" : driver.username, phone: driver.phone_number });
+          });
         } catch (error) {
           if (signal.aborted) throw error;
           // Names are a nicety; fall back to blank names rather than failing the export.

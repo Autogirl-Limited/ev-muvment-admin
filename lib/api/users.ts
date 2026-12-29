@@ -57,6 +57,31 @@ export interface ManagedUser {
   last_login_method?: LoginMethod | null;
   /** The passkey's name, for a `PASSKEY` sign-in. */
   last_login_device?: string | null;
+  /** Drivers only: when they were moved to the recycle bin. */
+  deleted_at?: string | null;
+  /** When they were permanently deleted. They are then "Deleted user" with no contact details; only records remain. */
+  erased_at?: string | null;
+}
+
+/** A driver in the recycle bin. */
+export interface DeletedDriver {
+  id: string;
+  first_name: string;
+  last_name: string;
+  username: string;
+  email: string | null;
+  phone_number: string | null;
+  ev_wallet_balance: number;
+  /** Whether the account was active when it was deleted; restoring keeps this. */
+  was_active: boolean;
+  created_at: string;
+  deleted_at: string;
+  deleted_by_name: string | null;
+  /** The vehicle they had. `available` = still without a driver, so a restore can give it back. */
+  vehicle: { id: string; name: string; plate_number: string; available: boolean } | null;
+  records: { transfers: number; wallet_allocations: number; charge_sessions: number; checklists: number };
+  /** Paid top-ups not credited yet; a permanent delete is refused until this is 0. */
+  awaiting_allocation: number;
 }
 
 export interface ListUsersParams {
@@ -128,8 +153,26 @@ export function updateUser(id: string, patch: { user_type?: StaffRole; is_active
   return apiFetch<ManagedUser>(`/users/${id}`, { method: "PATCH", body });
 }
 
+/** Moves a driver to the recycle bin; deletes a staff account for good. */
 export function deleteUser(id: string) {
   return apiFetch<null>(`/users/${id}`, { method: "DELETE" });
+}
+
+export function listDeletedDrivers(params: { page?: number; page_size?: number; searchTerm?: string }, signal?: AbortSignal) {
+  return apiFetch<Paginated<DeletedDriver>>(`/users/recycle-bin${toQuery({ ...params })}`, { signal });
+}
+
+export function getDeletedDriver(id: string, signal?: AbortSignal) {
+  return apiFetch<DeletedDriver>(`/users/recycle-bin/${id}`, { signal });
+}
+
+export function restoreDriver(id: string, returnVehicle: boolean) {
+  return apiFetch<{ vehicle_returned: boolean }>(`/users/recycle-bin/${id}/restore`, { method: "POST", body: { return_vehicle: returnVehicle } });
+}
+
+/** Can't be undone: removes their personal details and keeps every record as "Deleted user". */
+export function eraseDriver(id: string) {
+  return apiFetch<null>(`/users/recycle-bin/${id}`, { method: "DELETE" });
 }
 
 export function checkUsername(username: string, signal?: AbortSignal) {
